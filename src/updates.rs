@@ -83,15 +83,19 @@ pub fn download(host: &str, path: &str, limit: usize, store_redirect: bool) -> F
             let target = url::Url::parse(&String::from_utf16(&location[..len as usize / 2])?)?;
             if target.scheme() != "https"
                 || target.port().is_some()
-                || !matches!(
-                    target.host_str(),
-                    Some(
-                        "clients2.googleusercontent.com"
-                            | "clients2.google.com"
-                            | "edgedl.me.gvt1.com"
-                            | "redirector.gvt1.com"
+                || if host == "github.com" {
+                    target.host_str() != Some("release-assets.githubusercontent.com")
+                } else {
+                    !matches!(
+                        target.host_str(),
+                        Some(
+                            "clients2.googleusercontent.com"
+                                | "clients2.google.com"
+                                | "edgedl.me.gvt1.com"
+                                | "redirector.gvt1.com"
+                        )
                     )
-                )
+                }
             {
                 return Err("Unexpected store redirect".into());
             }

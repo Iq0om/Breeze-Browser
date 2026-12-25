@@ -2,7 +2,13 @@
 
 متصفح ويندوز بواجهة عربية داكنة، مبني بلغة Rust ويستخدم Microsoft Edge WebView2. إصدار تجريبي مستقل.
 
-**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.8.1/Breeze-Setup-0.8.1-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.8.1)
+**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.9.0/Breeze-Setup-0.9.0-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.9.0)
+
+## التحديث التلقائي
+
+ثبّت 0.9.0 مرة واحدة للانتقال من 0.8.x. تتحقق النسخة المثبتة من آخر إصدار مستقر على GitHub عند التشغيل وكل ست ساعات أثناء الاستخدام. تتحقق من توقيع خاص بتحديثات Breeze ثم تثبت الإصدار لحسابك في الخلفية. افتح المتصفح من الاختصار المحدّث لتشغيله. النسخة المحمولة لا تتحدث تلقائيًا. توقيع التحديث مستقل عن شهادة ناشر ويندوز.
+
+Release maintainers must run ./sign-update.ps1 after packaging and upload the matching .exe.sig alongside the installer before publishing a stable vMAJOR.MINOR.PATCH release. The signing key stays in the original Windows user CNG store. Keep access to this machine and account. Losing the key requires manual migration.
 
 ## التثبيت
 

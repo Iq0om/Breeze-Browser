@@ -14,6 +14,7 @@ mod quality;
 mod toolbar;
 mod ui;
 mod updates;
+mod upgrade;
 use std::{
     cell::{Cell, RefCell},
     collections::VecDeque,
@@ -921,6 +922,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     DefWindowProcW(hwnd, msg, wp, lp)
 }
 fn main() {
+    upgrade::start();
     unsafe {
         if let Err(e) = run() {
             report(HWND::default(), &e.to_string());

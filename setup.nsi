@@ -1,16 +1,16 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
-Name "Breeze 0.8.1"
-OutFile "dist\Breeze-Setup-0.8.1-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Breeze\0.8.1"
+Name "Breeze 0.9.0"
+OutFile "dist\Breeze-Setup-0.9.0-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\Breeze\0.9.0"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "breeze.ico"
-VIProductVersion "0.8.1.0"
+VIProductVersion "0.9.0.0"
 VIAddVersionKey "ProductName" "Breeze"
 VIAddVersionKey "FileDescription" "Breeze browser installer"
-VIAddVersionKey "FileVersion" "0.8.1"
+VIAddVersionKey "FileVersion" "0.9.0"
 VIAddVersionKey "LegalCopyright" "Breeze contributors"
 !define MUI_ABORTWARNING
 !define MUI_ICON "breeze.ico"
@@ -25,7 +25,9 @@ VIAddVersionKey "LegalCopyright" "Breeze contributors"
 !define UNKEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\BreezeBrowser"
 !define WV "Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Function .onInit
+  IfSilent skipLang
   !insertmacro MUI_LANGDLL_DISPLAY
+  skipLang:
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "Breeze requires 64-bit Windows." /SD IDOK
     Abort
@@ -51,11 +53,14 @@ Section "Breeze"
   File "dist\portable\Breeze.exe"
   File "dist\portable\THIRD-PARTY.txt"
   File "dist\portable\README.md"
+  FileOpen $1 "$INSTDIR\..\current.txt" w
+  FileWrite $1 "0.9.0"
+  FileClose $1
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$DESKTOP\Breeze.lnk" "$INSTDIR\Breeze.exe"
   CreateShortCut "$SMPROGRAMS\Breeze.lnk" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Breeze Browser"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.8.1"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.0"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -68,6 +73,9 @@ Section "Uninstall"
   StrCmp $0 "$INSTDIR" 0 files
     Delete "$DESKTOP\Breeze.lnk"
     Delete "$SMPROGRAMS\Breeze.lnk"
+    Delete "$INSTDIR\..\current.txt"
+    Delete "$INSTDIR\..\last-check"
+    Delete "$INSTDIR\..\update.lock"
     DeleteRegKey HKCU "${UNKEY}"
   files:
   Delete "$INSTDIR\Breeze.exe"
