@@ -239,6 +239,15 @@ impl Browser {
         let (tx, rx) = mpsc::channel();
         let options = CoreWebView2EnvironmentOptions::default();
         options.set_are_browser_extensions_enabled(true);
+        // Apply Chromium cookie restrictions before creating any controller, including warm views.
+        // Keep the existing profile and let the engine handle first-party and partitioned cookies.
+        #[cfg(test)]
+        let restrict = std::env::var("BREEZE_TEST_PHASE").as_deref() != Ok("seed");
+        #[cfg(not(test))]
+        let restrict = true;
+        if restrict {
+            options.set_additional_browser_arguments("--test-third-party-cookie-phaseout".into());
+        }
         let options: ICoreWebView2EnvironmentOptions = options.into();
         let hwnd = self.hwnd;
         let (sender, spare) = mpsc::channel();

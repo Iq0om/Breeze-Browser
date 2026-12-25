@@ -2,8 +2,10 @@ use super::*;
 use std::io::{Read, Write};
 
 #[test]
-#[ignore = "Runs a local test site and two independent WebView2 sessions"]
+#[ignore = "Runs a local test site and a pre-update profile plus two protected WebView2 sessions"]
 fn cookie_sessions() -> Fallible<()> {
+    // Seed persistent first-party cookies with the previous policy. Reuse the
+    // same WebView2 profile after enabling restrictions and after a restart.
     let dir = tempfile::tempdir()?;
     let server = std::net::TcpListener::bind("127.0.0.1:0")?;
     let port = server.local_addr()?.port();
@@ -24,21 +26,52 @@ fn cookie_sessions() -> Fallible<()> {
                 "empty"
             };
             let mut header = String::new();
-            let body=match path{
-                "/regular"|"/private"=>{
-                    let v=&path[1..];
+            let body = match path {
+                "/regular" | "/private" => {
+                    let v = &path[1..];
                     header=format!("Set-Cookie: httpOnlyProbe={v}; Path=/; HttpOnly; Max-Age=3600; SameSite=Lax\r\n");
-                    format!(r#"<script>document.cookie="probe={v}; Max-Age=3600; Path=/; SameSite=Lax";localStorage.setItem("probe","{v}");document.title="result:{path}:set"</script>"#)
-                },
-                "/direct"=>format!(r#"<script>document.title='result:{path}:'+(document.cookie.includes('third=ok')?'shared':'separate')</script>"#),
-                "/frame"=>r#"<script>try{document.cookie='third=ok; SameSite=None; Secure; Path=/';parent.postMessage(document.cookie.includes('third=ok')?'allowed':'blocked','*')}catch{parent.postMessage('blocked','*')}</script>"#.to_owned(),
-                "/embed"=>format!(r#"<script>onmessage=e=>{{if(e.origin==='http://localhost:{port}')document.title='result:{path}:'+e.data}}</script><iframe src="http://localhost:{port}/frame"></iframe>"#),
-                _=>format!(r#"<script>let c=document.cookie;document.title="result:{path}:"+[c.match(/(?:^|; )probe=(\w+)/)?.[1]||"empty",localStorage.getItem("probe")||"empty","{value}",c.includes("httpOnlyProbe")].join(",")</script>"#)
+                    format!(
+                        r#"<script>document.cookie="probe={v}; Max-Age=3600; Path=/; SameSite=Lax";localStorage.setItem("probe","{v}");document.title="result:{path}:set"</script>"#
+                    )
+                }
+                "/seed" => {
+                    header="Set-Cookie: auth=existing; Path=/; HttpOnly; SameSite=None; Secure; Max-Age=3600\r\nSet-Cookie: readable=first; Path=/; SameSite=None; Secure; Max-Age=3600\r\n".into();
+                    "<script>document.title='result:/seed:set'</script>".to_owned()
+                }
+                "/direct" | "/before" => {
+                    let auth = req.contains("auth=existing");
+                    let modified = req.contains("injected=1") || req.contains("third=ok");
+                    format!(
+                        r#"<script>document.title="result:{path}:"+[{auth},{modified},document.cookie.includes("readable=first")].join(",")</script>"#
+                    )
+                }
+                "/frame" => {
+                    let sent = req.contains("auth=existing") || req.contains("readable=first");
+                    header = "Set-Cookie: injected=1; Path=/; HttpOnly; SameSite=None; Secure\r\n"
+                        .into();
+                    format!(
+                        r#"<script>
+                      let read=false,write=false;
+                      try {{
+                        read=document.cookie.includes("readable=first");
+                        document.cookie="third=ok; SameSite=None; Secure; Path=/";
+                        write=document.cookie.includes("third=ok");
+                      }} catch {{}}
+                      parent.postMessage([{sent},read,write].join(","),"http://127.0.0.1:{port}");
+                    </script>"#
+                    )
+                }
+                "/embed" => format!(
+                    r#"<script>onmessage=e=>{{if(e.origin==="http://localhost:{port}")document.title="result:{path}:"+e.data}}</script><iframe src="http://localhost:{port}/frame"></iframe>"#
+                ),
+                _ => format!(
+                    r#"<script>let c=document.cookie;document.title="result:{path}:"+[c.match(/(?:^|; )probe=(\w+)/)?.[1]||"empty",localStorage.getItem("probe")||"empty","{value}",c.includes("httpOnlyProbe")].join(",")</script>"#
+                ),
             };
             let _=write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{header}Cache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body);
         }
     });
-    for phase in ["initial", "restart"] {
+    for phase in ["seed", "initial", "restart"] {
         let status = std::process::Command::new(std::env::current_exe()?)
             .args([
                 "--ignored",
@@ -84,7 +117,7 @@ fn session_worker() -> Fallible<()> {
         let visit = |path: &str| -> Fallible<String> {
             let page = b.page();
             page.title.borrow_mut().clear();
-            let host = if path == "direct" {
+            let host = if matches!(path, "direct" | "seed" | "before") {
                 "localhost"
             } else {
                 "127.0.0.1"
@@ -112,23 +145,35 @@ fn session_worker() -> Fallible<()> {
         let empty = "empty,empty,empty,false";
         let normal = "regular,regular,regular,false";
         b.open(false, "")?;
-        if phase == "initial" {
+        if phase == "seed" {
             assert_eq!(visit("read")?, empty);
             assert_eq!(visit("regular")?, "set");
+            assert_eq!(visit("seed")?, "set");
+            assert_eq!(visit("before")?, "true,false,true");
+            drop(b);
+            DestroyWindow(hwnd)?;
+            CoUninitialize();
+            return Ok(());
         }
+        assert_eq!(visit("before")?, "true,false,true");
+        assert_eq!(visit("embed")?, "false,false,false");
+        assert_eq!(visit("direct")?, "true,false,true");
         assert_eq!(visit("read")?, normal);
         b.open(true, "")?;
         assert_eq!(visit("read")?, empty);
         if phase == "initial" {
             assert_eq!(visit("private")?, "set");
             assert_eq!(visit("read")?, "private,private,private,false");
+            assert_eq!(visit("seed")?, "set");
+            assert_eq!(visit("before")?, "true,false,true");
+            assert_eq!(visit("embed")?, "false,false,false");
+            assert_eq!(visit("direct")?, "true,false,true");
             b.close(1)?;
             assert_eq!(visit("back")?, normal);
             b.open(true, "")?;
             assert_eq!(visit("reopened")?, empty);
+            assert_eq!(visit("direct")?, "false,false,false");
             b.close(1)?;
-            let _ = visit("embed")?;
-            let _ = visit("direct")?;
         }
         drop(b);
         DestroyWindow(hwnd)?;
