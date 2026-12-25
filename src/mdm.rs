@@ -12,7 +12,11 @@ pub fn extension() -> PathBuf {
 }
 fn command(address: &str) -> Fallible<Command> {
     if !guard::permitted(address) || address.len() > 16000 {
-        return Err("يتطلب MDM رابط HTTP أو HTTPS مباشرًا".into());
+        return Err(crate::lang::pick(
+            "يتطلب MDM رابط HTTP أو HTTPS مباشرًا",
+            "MDM requires a direct HTTP or HTTPS URL",
+        )
+        .into());
     }
     let mut cmd = Command::new(exe());
     cmd.arg("/d").arg(url::Url::parse(address)?.as_str());
@@ -21,22 +25,40 @@ fn command(address: &str) -> Fallible<Command> {
 pub unsafe fn menu(b: &Browser, popup: Option<String>) -> Fallible<()> {
     let use_addon = toolbar::enabled(&b.folder, toolbar::MDM);
     let mut labels = vec![
-        "فتح Mister Download Manager".to_string(),
+        crate::lang::pick(
+            "فتح Mister Download Manager",
+            "Open Mister Download Manager",
+        )
+        .to_string(),
         if quality::youtube(&b.page().url.borrow()).is_some() {
-            "عرض جودات فيديو يوتيوب…".into()
+            crate::lang::pick("عرض جودات فيديو يوتيوب…", "YouTube video quality…").into()
         } else {
-            "إرسال رابط الصفحة الحالية إلى MDM".into()
+            crate::lang::pick(
+                "إرسال رابط الصفحة الحالية إلى MDM",
+                "Send current page to MDM",
+            )
+            .into()
         },
         if b.auto_mdm.get() {
-            "إيقاف التقاط التحميلات تلقائيًا".into()
+            crate::lang::pick("إيقاف التقاط التحميلات تلقائيًا", "Stop capturing downloads").into()
         } else {
-            "التقاط التحميلات تلقائيًا باستخدام MDM".into()
+            crate::lang::pick(
+                "التقاط التحميلات تلقائيًا باستخدام MDM",
+                "Capture downloads automatically with MDM",
+            )
+            .into()
         },
     ];
     if use_addon {
-        labels.push("فتح لوحة إضافة MDM".into());
+        labels.push(crate::lang::pick("فتح لوحة إضافة MDM", "Open MDM panel").into());
     } else if extension().join("manifest.json").exists() {
-        labels.push("تحميل إضافة MDM المرفقة بالبرنامج…".into());
+        labels.push(
+            crate::lang::pick(
+                "تحميل إضافة MDM المرفقة بالبرنامج…",
+                "Load bundled MDM extension…",
+            )
+            .into(),
+        );
     }
     match extensions::choose(b.hwnd, &labels)? {
         1 => {

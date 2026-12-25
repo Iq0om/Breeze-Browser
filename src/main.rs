@@ -1,10 +1,14 @@
 #![windows_subsystem = "windows"]
+macro_rules! local_format {
+    ($ar:literal,$en:literal $(,$arg:expr)* $(,)?)=>{if crate::lang::english(){format!($en $(,$arg)*)}else{format!($ar $(,$arg)*)}};
+}
 mod address_edit;
 mod cosmetic;
 mod extensions;
 mod fullscreen;
 mod guard;
 mod hub;
+mod lang;
 mod marks;
 mod vault;
 use marks::*;
@@ -456,7 +460,10 @@ impl Browser {
         let _ = SetWindowTextW(
             self.hwnd,
             if current.private {
-                w!("Breeze   •   تصفّح خاص")
+                crate::lang::pick(
+                    w!("Breeze   •   تصفّح خاص"),
+                    w!("Breeze   •   Private browsing"),
+                )
             } else {
                 w!("Breeze")
             },
@@ -656,7 +663,7 @@ impl Browser {
         }
     }
     unsafe fn discard(&self) {
-        let answer=MessageBoxW(Some(self.hwnd),w!("ستُغلق الصفحات المعلّقة العادية وتُعاد عند اختيارها. قد تفقد النماذج غير المحفوظة وسجل الرجوع داخل التبويب. هل تتابع؟"),w!("تحرير الذاكرة"),MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
+        let answer=MessageBoxW(Some(self.hwnd),crate::lang::pick(w!("ستُغلق الصفحات المعلّقة العادية وتُعاد عند اختيارها. قد تفقد النماذج غير المحفوظة وسجل الرجوع داخل التبويب. هل تتابع؟"),w!("Regular sleeping tabs will reload when selected. Unsaved forms and back history may be lost. Continue?")),crate::lang::pick(w!("تحرير الذاكرة"),w!("Free memory")),MB_YESNO|MB_ICONWARNING|MB_DEFBUTTON2);
         if answer == IDYES {
             self.release_sleepers(false);
         }
@@ -740,9 +747,15 @@ impl Browser {
             Action::Quality => quality::poll(self)?,
             Action::Done(ok) => {
                 let text = if ok {
-                    w!("اكتمل التحميل في Downloads\\Breeze")
+                    crate::lang::pick(
+                        w!("اكتمل التحميل في Downloads\\Breeze"),
+                        w!("Download complete in Downloads\\Breeze"),
+                    )
                 } else {
-                    w!("تعذّر تحميل الفيديو باستخدام MDM")
+                    crate::lang::pick(
+                        w!("تعذّر تحميل الفيديو باستخدام MDM"),
+                        w!("Could not download video with MDM"),
+                    )
                 };
                 MessageBoxW(Some(self.hwnd), text, w!("Breeze • MDM"), MB_OK);
             }
@@ -764,7 +777,13 @@ impl Browser {
                 } else {
                     self.editing.set(false);
                     self.sync();
-                    report(self.hwnd, "أدخل عنوان HTTP أو HTTPS صالحًا أو عبارة بحث.");
+                    report(
+                        self.hwnd,
+                        crate::lang::pick(
+                            "أدخل عنوان HTTP أو HTTPS صالحًا أو عبارة بحث.",
+                            "Enter an HTTP or HTTPS address or search term.",
+                        ),
+                    );
                 }
             }
             Action::RefreshAppearance => theme::refresh(self, None)?,
@@ -793,7 +812,7 @@ impl Browser {
                     ECO => {
                         let path = self.folder.join("memory-saver");
                         if self.eco.get(){fs::remove_file(path)?;self.eco.set(false);}
- else if MessageBoxW(Some(self.hwnd),w!("بعد ٢٥ ثانية من الخمول عند فتح ٣ تبويبات أو أكثر، أو ٤٠ ثانية عند فتح عدد أقل، تُحرَّر الصفحات المؤهلة وتُعاد عند اختيارها. قد تفقد حالة الصفحة وسجل الرجوع. اختر إبقاء التبويب نشطًا للصفحات المهمة."),w!("تشغيل توفير الذاكرة المكثّف؟"),MB_YESNO|MB_DEFBUTTON2)==IDYES{
+ else if MessageBoxW(Some(self.hwnd),crate::lang::pick(w!("بعد ٢٥ ثانية من الخمول عند فتح ٣ تبويبات أو أكثر، أو ٤٠ ثانية عند فتح عدد أقل، تُحرَّر الصفحات المؤهلة وتُعاد عند اختيارها. قد تفقد حالة الصفحة وسجل الرجوع. اختر إبقاء التبويب نشطًا للصفحات المهمة."),w!("Eligible tabs are unloaded after 25 seconds of inactivity with three or more tabs, or 40 seconds otherwise. Back history and page state may be lost. Keep important tabs awake.")),crate::lang::pick(w!("تشغيل توفير الذاكرة المكثّف؟"),w!("Enable extra memory savings?")),MB_YESNO|MB_DEFBUTTON2)==IDYES{
  fs::write(path,"on")?;self.eco.set(true);
  }
                     }
@@ -848,7 +867,7 @@ impl Browser {
                                 .is_file()
                         });
                         if !installed {
-                            report(self.hwnd,"ثبّت Breeze باستخدام ملف التثبيت EXE أولًا لإظهاره ضمن التطبيقات الافتراضية.");
+                            report(self.hwnd,crate::lang::pick("ثبّت Breeze باستخدام ملف التثبيت EXE أولًا لإظهاره ضمن التطبيقات الافتراضية.","Install Breeze using the EXE first to list it in Default apps."));
                         } else {
                             std::process::Command::new(
                                 PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows")?)
@@ -857,6 +876,20 @@ impl Browser {
                             .arg("ms-settings:defaultapps?registeredAppUser=Breeze")
                             .spawn()?;
                         }
+                    }
+                    lang::AR | lang::EN => {
+                        lang::select(&self.folder, id)?;
+                        panel::close();
+                        if page.private {
+                            let _ = SetWindowTextW(
+                                self.hwnd,
+                                crate::lang::pick(
+                                    w!("Breeze   •   تصفّح خاص"),
+                                    w!("Breeze   •   Private browsing"),
+                                ),
+                            );
+                        }
+                        self.sync();
                     }
                     theme::DAY | theme::DARK | theme::SYSTEM => theme::refresh(self, Some(id))?,
                     MENU => ui::flyout(self)?,
@@ -1133,11 +1166,12 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("Breeze");
     fs::create_dir_all(&folder)?;
     theme::load(&folder);
+    lang::load(&folder);
     let edit = create_edit(hwnd)?;
     let b = browser_state(folder, hwnd, edit);
     match vault::history(&b.folder,vault::Change::Load){
         Ok(list)=>{b.history.replace(list);},
-        Err(_)=>report(hwnd,"تعذّر فتح سجل Breeze المشفّر أو ترحيل السجل القديم. قد تبقى نسخة نصية قديمة. أغلق نوافذ Breeze الأخرى وأعد المحاولة."),
+        Err(_)=>report(hwnd,crate::lang::pick("تعذّر فتح سجل Breeze المشفّر أو ترحيل السجل القديم. قد تبقى نسخة نصية قديمة. أغلق نوافذ Breeze الأخرى وأعد المحاولة.","Could not open or migrate encrypted history. An old plaintext copy may remain. Close other Breeze windows and retry.")),
     }
     APP.with(|a| a.replace(Some(b.clone())));
     if let Some((index, urls)) =

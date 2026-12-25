@@ -32,7 +32,7 @@ fn fallback(u: &str) -> String {
             x.host_str()
                 .map(|h| h.trim_start_matches("www.").to_owned())
         })
-        .unwrap_or_else(|| "موقع".into())
+        .unwrap_or_else(|| crate::lang::pick("موقع", "Site").into())
 }
 fn decode(bytes: &[u8]) -> Option<Icon> {
     if bytes.len() < 24 || bytes.len() > 262144 || !bytes.starts_with(b"\x89PNG\r\n\x1a\n") {
@@ -192,9 +192,13 @@ impl Browser {
             return self.visit(&u);
         }
         let menu = CreatePopupMenu()?;
-        for (i, text) in ["فتح في تبويب جديد", "نقل إلى البداية", "إزالة من المفضلة"]
-            .iter()
-            .enumerate()
+        for (i, text) in [
+            crate::lang::pick("فتح في تبويب جديد", "Open in new tab"),
+            crate::lang::pick("نقل إلى البداية", "Move to start"),
+            crate::lang::pick("إزالة من المفضلة", "Remove bookmark"),
+        ]
+        .iter()
+        .enumerate()
         {
             AppendMenuW(menu, MF_STRING, i + 1, &HSTRING::from(*text))?;
         }

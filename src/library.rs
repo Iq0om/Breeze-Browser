@@ -92,7 +92,10 @@ impl Browser {
                 if list.is_empty() {
                     MessageBoxW(
                         Some(self.hwnd),
-                        w!("أضف صفحة إلى قائمة القراءة باستخدام Ctrl+Shift+D"),
+                        crate::lang::pick(
+                            w!("أضف صفحة إلى قائمة القراءة باستخدام Ctrl+Shift+D"),
+                            w!("Add a page with Ctrl+Shift+D"),
+                        ),
                         w!("Breeze"),
                         MB_OK,
                     );
@@ -134,7 +137,7 @@ impl Browser {
                     .map(|t| {
                         let title = t.page.title.borrow();
                         let name = if title.is_empty() {
-                            "تبويب جديد".to_owned()
+                            crate::lang::pick("تبويب جديد", "New tab").to_owned()
                         } else {
                             title.chars().take(95).collect()
                         };

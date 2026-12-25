@@ -89,7 +89,7 @@ pub unsafe fn hub(b: &Browser, mode: i32) -> Fallible<()> {
     show(
         b,
         if mode == ABOUT {
-            "حول Breeze"
+            crate::lang::pick("حول Breeze", "About Breeze")
         } else {
             "Breeze"
         },
@@ -111,7 +111,7 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
             || !store::valid_id(&origin)
             || !toolbar::enabled(&b.folder, &origin))
     {
-        return Err("الإضافة غير مفعّلة".into());
+        return Err(crate::lang::pick("الإضافة غير مفعّلة", "Extension disabled").into());
     }
     let docked = b.controller().is_some()
         && b.buttons
@@ -332,7 +332,13 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
                 let mut ok = BOOL::default();
                 a.IsSuccess(&mut ok)?;
                 if !internal && !ok.as_bool() {
-                    let _ = SetWindowTextW(hwnd, w!("تعذّر فتح لوحة الإضافة • WebView2"));
+                    let _ = SetWindowTextW(
+                        hwnd,
+                        crate::lang::pick(
+                            w!("تعذّر فتح لوحة الإضافة • WebView2"),
+                            w!("Could not open extension panel • WebView2"),
+                        ),
+                    );
                 }
             }
             Ok(())

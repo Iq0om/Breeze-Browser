@@ -51,18 +51,19 @@ fn cli() -> Command {
     cmd
 }
 fn heights(data: &[u8]) -> Answer {
-    let v: serde_json::Value = serde_json::from_slice(data).map_err(|_| "تعذّر قراءة رد MDM")?;
+    let v: serde_json::Value = serde_json::from_slice(data)
+        .map_err(|_| crate::lang::pick("تعذّر قراءة رد MDM", "Could not read MDM response"))?;
     let mut h = BTreeSet::new();
-    for c in v["choices"]
-        .as_array()
-        .ok_or("لم يجد MDM جودات متاحة لهذا الفيديو")?
-    {
+    for c in v["choices"].as_array().ok_or(crate::lang::pick(
+        "لم يجد MDM جودات متاحة لهذا الفيديو",
+        "MDM found no available qualities",
+    ))? {
         if let Some(n @ 1..=16384) = c["height"].as_u64() {
             h.insert(n as u32);
         }
     }
     if h.is_empty() {
-        return Err("لا توجد جودات متاحة".into());
+        return Err(crate::lang::pick("لا توجد جودات متاحة", "No quality options").into());
     }
     Ok(h.into_iter().rev().take(24).collect())
 }
@@ -75,7 +76,11 @@ pub unsafe fn request(b: &Browser, raw: &str) -> Fallible<()> {
         return mdm::send_video(raw);
     };
     if youtube(&page.url.borrow()).as_ref() != Some(&link) {
-        return Err("افتح الفيديو في صفحة يوتيوب الأصلية أولًا".into());
+        return Err(crate::lang::pick(
+            "افتح الفيديو في صفحة يوتيوب الأصلية أولًا",
+            "Open the original YouTube video page first",
+        )
+        .into());
     }
     if busy() {
         return Ok(());
@@ -103,7 +108,11 @@ pub unsafe fn request(b: &Browser, raw: &str) -> Fallible<()> {
                     break heights(&reader.join().unwrap_or_default())
                 }
                 Ok(Some(_)) => {
-                    break Err("لم يتمكن MDM من قراءة الفيديو. تحقق من توفره وتحديث yt-dlp.".into())
+                    break Err(crate::lang::pick(
+                        "لم يتمكن MDM من قراءة الفيديو. تحقق من توفره وتحديث yt-dlp.",
+                        "MDM could not read the video. Check availability and update yt-dlp.",
+                    )
+                    .into())
                 }
                 Ok(None) if start.elapsed().as_secs() < 60 => {
                     std::thread::sleep(Duration::from_millis(150))
@@ -111,7 +120,9 @@ pub unsafe fn request(b: &Browser, raw: &str) -> Fallible<()> {
                 _ => {
                     let _ = child.kill();
                     let _ = child.wait();
-                    break Err("انتهت مهلة استعلام MDM".into());
+                    break Err(
+                        crate::lang::pick("انتهت مهلة استعلام MDM", "MDM request timed out").into(),
+                    );
                 }
             }
         };
@@ -128,7 +139,9 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
         let job = slot.as_ref()?;
         let r = match job.rx.try_recv() {
             Err(mpsc::TryRecvError::Empty) => return None,
-            Err(_) => Err("تعذّر الاتصال بـ MDM".into()),
+            Err(_) => {
+                Err(crate::lang::pick("تعذّر الاتصال بـ MDM", "Could not connect to MDM").into())
+            }
             Ok(v) => v,
         };
         Some((slot.take().unwrap(), r))
@@ -146,7 +159,12 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
     let heights = r?;
     let labels: Vec<_> = heights
         .iter()
-        .map(|h| format!("MDM   ·   {h}p    —    تحميل الفيديو"))
+        .map(|h| {
+            local_format!(
+                "MDM   ·   {h}p    —    تحميل الفيديو",
+                "MDM   ·   {h}p    —    Download video"
+            )
+        })
         .collect();
     let pick = extensions::choose(b.hwnd, &labels)?;
     if pick == 0 {
@@ -158,8 +176,9 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
     let dir = PathBuf::from(std::env::var_os("USERPROFILE").ok_or("USERPROFILE")?)
         .join("Downloads")
         .join("Breeze");
-    let prompt = format!(
+    let prompt = local_format!(
         "{}p\n{}\n{}\nبدء التحميل باستخدام MDM؟",
+        "{}p\n{}\n{}\nStart downloading with MDM?",
         height,
         job.link,
         dir.display()

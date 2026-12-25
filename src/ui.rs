@@ -52,6 +52,8 @@ fn mapped(rgb: u32) -> u32 {
     }
     match rgb {
         BG => 0xe6ebf3,
+        0x303442 => 0xffffff,
+        0x222632 => 0xd8e0ed,
         SURFACE => 0xf5f7fb,
         INPUT => 0xffffff,
         LIGHT => 0x14233b,
@@ -121,6 +123,43 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
             .0
     })
 }
+pub const PLEX: &[u8] = include_bytes!("../fonts/IBMPlexSansArabic-Regular.ttf");
+const PLEX_BOLD: &[u8] = include_bytes!("../fonts/IBMPlexSansArabic-Bold.ttf");
+fn has_plex() -> bool {
+    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *LOADED.get_or_init(|| {
+        [PLEX, PLEX_BOLD].iter().all(|data| {
+            let mut count = 0;
+            let handle = unsafe {
+                AddFontMemResourceEx(
+                    data.as_ptr().cast(),
+                    data.len() as u32,
+                    None,
+                    &raw mut count,
+                )
+            };
+            !handle.is_invalid() && count > 0
+        })
+    })
+}
+#[test]
+fn bundled_font() {
+    unsafe {
+        assert!(has_plex());
+        let dc = CreateCompatibleDC(None);
+        for bold in [false, true] {
+            let old = SelectObject(dc, font(16, bold, false).into());
+            let mut face = [0u16; 64];
+            GetTextFaceW(dc, Some(&mut face));
+            assert_eq!(
+                String::from_utf16_lossy(&face).trim_end_matches(char::from(0)),
+                "IBM Plex Sans Arabic"
+            );
+            SelectObject(dc, old);
+        }
+        let _ = DeleteDC(dc);
+    }
+}
 unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
     CreateFontW(
         -size,
@@ -138,6 +177,8 @@ unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
         0,
         if icons {
             w!("Segoe MDL2 Assets")
+        } else if has_plex() {
+            w!("IBM Plex Sans Arabic")
         } else {
             w!("Segoe UI")
         },
@@ -197,7 +238,11 @@ fn clock_text(hour: u16, minute: u16) -> (String, &'static str) {
     };
     (
         format!("{h}:{minute:02}"),
-        if hour < 12 { "ص" } else { "م" },
+        if hour < 12 {
+            crate::lang::pick("ص", "AM")
+        } else {
+            crate::lang::pick("م", "PM")
+        },
     )
 }
 fn riyadh_time() -> SYSTEMTIME {
@@ -230,12 +275,12 @@ fn saudi_time(utc: FILETIME) -> SYSTEMTIME {
 #[test]
 fn saudi_clock() {
     for (hour, minute, time, period) in [
-        (0, 0, "12:00", "ص"),
-        (9, 5, "9:05", "ص"),
-        (11, 59, "11:59", "ص"),
-        (12, 0, "12:00", "م"),
-        (13, 7, "1:07", "م"),
-        (23, 59, "11:59", "م"),
+        (0, 0, "12:00", crate::lang::pick("ص", "AM")),
+        (9, 5, "9:05", crate::lang::pick("ص", "AM")),
+        (11, 59, "11:59", crate::lang::pick("ص", "AM")),
+        (12, 0, "12:00", crate::lang::pick("م", "PM")),
+        (13, 7, "1:07", crate::lang::pick("م", "PM")),
+        (23, 59, "11:59", crate::lang::pick("م", "PM")),
     ] {
         assert_eq!(clock_text(hour, minute), (time.to_owned(), period));
     }
@@ -345,7 +390,7 @@ impl Browser {
             self.edit,
             168,
             55,
-            (w - 374 - self.visible_icons(w) * 34 - if self.installable() { 148 } else { 0 })
+            (w - 338 - self.visible_icons(w) * 34 - if self.installable() { 148 } else { 0 })
                 .max(40),
             23,
             true,
@@ -391,23 +436,23 @@ impl Browser {
         emit(SLEEP, rect(w - 45, 5, 35, 34));
         let icons = self.visible_icons(w);
         for i in 0..icons {
-            emit(ADDON + i, rect(w - 163 - 34 * (icons - i), 49, 32, 34));
+            emit(ADDON + i, rect(w - 127 - 34 * (icons - i), 49, 32, 34));
         }
         for (id, x) in [
             (BACK, 8),
             (FORWARD, 46),
             (RELOAD, 84),
             (FOCUS, 127),
-            (STAR, w - 201 - icons * 34),
+            (STAR, w - 165 - icons * 34),
             (MENU, w - 45),
         ] {
             emit(id, rect(x, 49, 34, 34));
         }
         if self.installable() {
-            emit(INSTALL, rect(w - 350 - icons * 34, 51, 142, 30));
+            emit(INSTALL, rect(w - 314 - icons * 34, 51, 142, 30));
         }
         if !self.page().private {
-            emit(ALL_ADDONS, rect(w - 160, 49, 32, 34));
+            emit(ALL_ADDONS, rect(w - 124, 49, 32, 34));
             emit(HISTORY, rect(w - 89, 5, 32, 34));
         }
         if self.top() > 92 {
@@ -431,7 +476,7 @@ impl Browser {
                 x += width + 3;
             }
         }
-        emit(SHIELD, rect(w - 123, 49, 70, 34));
+        emit(SHIELD, rect(w - 87, 49, 34, 34));
         if self.controller().is_none() {
             let y = (h + self.top()) / 2 - 22;
             emit(FOCUS, rect(w / 2 - 260, y, 520, 54));
@@ -469,7 +514,7 @@ impl Browser {
             c.panel(rect(0, 0, w, height), BG, 0);
             c.panel(rect(0, 41, w, 51), SURFACE, 0);
             c.panel(
-                rect(124, 48, w - 285 - self.visible_icons(w) * 34, 36),
+                rect(124, 48, w - 249 - self.visible_icons(w) * 34, 36),
                 INPUT,
                 18,
             );
@@ -480,7 +525,10 @@ impl Browser {
                 if self.stars.borrow().is_empty() {
                     c.label(
                         rect(56, 92, w - 64, 30),
-                        "اضغط على النجمة أو Ctrl+D لإضافة موقع إلى شريط المفضلة",
+                        crate::lang::pick(
+                            "اضغط على النجمة أو Ctrl+D لإضافة موقع إلى شريط المفضلة",
+                            "Click the star or press Ctrl+D to add a bookmark",
+                        ),
                         14,
                         MUTED,
                         false,
@@ -585,7 +633,11 @@ impl Browser {
                         );
                         c.label(
                             rect(x, self.top() + 64, 132, 20),
-                            ["طلبات محجوبة", "تبويبات نائمة", "تبويبات مفتوحة"][i],
+                            [
+                                crate::lang::pick("طلبات محجوبة", "Blocked requests"),
+                                crate::lang::pick("تبويبات نائمة", "Sleeping tabs"),
+                                crate::lang::pick("تبويبات مفتوحة", "Open tabs"),
+                            ][i],
                             14,
                             0xe0e0f4,
                             false,
@@ -619,9 +671,12 @@ impl Browser {
                 c.label(
                     rect(0, h - 44, w, 26),
                     if p.private {
-                        "تصفّح خاص"
+                        crate::lang::pick("تصفّح خاص", "Private browsing")
                     } else if self.eco.get() {
-                        "توفير الذاكرة المكثّف مفعّل"
+                        crate::lang::pick(
+                            "توفير الذاكرة المكثّف مفعّل",
+                            "Extra memory savings enabled",
+                        )
                     } else {
                         if theme::light() {
                             "BREEZE     /     DAWN"
@@ -691,18 +746,14 @@ impl Browser {
                     let j = ((id - TAB) / 2) as usize;
                     let page = self.tabs.borrow()[j].page.clone();
                     let active = j == self.index.get();
-                    let accent = if page.private { VIOLET } else { MINT };
+                    let accent = if page.private { VIOLET } else { 0x80ded7 };
                     if id % 2 == 0 {
-                        if active || hover {
+                        if active || hover || self.hover.get() == id + 1 {
                             c.panel(
-                                rect(x, y, r.right - x + 29, 36),
-                                if active { SURFACE } else { HOVER },
-                                9,
+                                rect(x, y, r.right - x + 29, 31),
+                                if active { 0x303442 } else { 0x222632 },
+                                10,
                             );
-                        }
-                        if active {
-                            c.panel(rect(x, 31, r.right - x + 29, 11), SURFACE, 0);
-                            c.panel(rect(x + 14, 5, r.right - x + 1, 2), accent, 1);
                         }
                         let symbol = if page.discarded.get() {
                             "\u{e72c}"
@@ -718,7 +769,7 @@ impl Browser {
                             "\u{e774}"
                         };
                         c.label(
-                            rect(x + 6, y, 26, 34),
+                            rect(x + 6, y, 26, 31),
                             symbol,
                             14,
                             if active || page.private {
@@ -731,12 +782,12 @@ impl Browser {
                         );
                         let title = page.title.borrow();
                         c.label(
-                            rect(x + 36, y, r.right - x - 38, 34),
+                            rect(x + 36, y, r.right - x - 38, 31),
                             if title.is_empty() {
                                 if page.private {
-                                    "تبويب خاص"
+                                    crate::lang::pick("تبويب خاص", "Private tab")
                                 } else {
-                                    "تبويب جديد"
+                                    crate::lang::pick("تبويب جديد", "New tab")
                                 }
                             } else {
                                 &title
@@ -748,9 +799,16 @@ impl Browser {
                         );
                     } else {
                         if hover {
-                            c.panel(rect(x + 2, y + 5, 24, 24), HOVER, 6);
+                            c.panel(rect(x + 2, y + 4, 24, 24), HOVER, 6);
                         }
-                        c.label(r, "\u{e711}", 11, fg, false, true);
+                        c.label(
+                            rect(x, y, 29, 31),
+                            "\u{e711}",
+                            10,
+                            if hover { LIGHT } else { MUTED },
+                            false,
+                            true,
+                        );
                     }
                     return;
                 }
@@ -794,9 +852,18 @@ impl Browser {
                     c.label(
                         r,
                         match self.engine.get() {
-                            1 => "ابحث في Brave أو اكتب عنوانًا",
-                            2 => "ابحث في Google أو اكتب عنوانًا",
-                            _ => "ابحث في DuckDuckGo أو اكتب عنوانًا",
+                            1 => crate::lang::pick(
+                                "ابحث في Brave أو اكتب عنوانًا",
+                                "Search Brave or enter an address",
+                            ),
+                            2 => crate::lang::pick(
+                                "ابحث في Google أو اكتب عنوانًا",
+                                "Search Google or enter an address",
+                            ),
+                            _ => crate::lang::pick(
+                                "ابحث في DuckDuckGo أو اكتب عنوانًا",
+                                "Search DuckDuckGo or enter an address",
+                            ),
                         },
                         18,
                         LIGHT,
@@ -821,9 +888,9 @@ impl Browser {
                     c.label(
                         r,
                         if crate::store::busy() {
-                            "جارٍ التحقّق…"
+                            crate::lang::pick("جارٍ التحقّق…", "Checking…")
                         } else {
-                            "تثبيت في Breeze"
+                            crate::lang::pick("تثبيت في Breeze", "Add to Breeze")
                         },
                         14,
                         INPUT,
@@ -835,7 +902,7 @@ impl Browser {
                 if id == SHIELD {
                     c.panel(r, if hover { 0x643c32 } else { 0x49312e }, 16);
                     c.label(
-                        rect(x + 4, y, 28, 34),
+                        r,
                         "\u{ea18}",
                         17,
                         if p.exempt(&p.url.borrow()) {
@@ -844,14 +911,6 @@ impl Browser {
                             MINT
                         },
                         false,
-                        true,
-                    );
-                    c.label(
-                        rect(x + 31, y, 35, 34),
-                        &p.blocked.get().to_string(),
-                        14,
-                        MINT,
-                        true,
                         true,
                     );
                     return;
@@ -932,7 +991,12 @@ impl Browser {
         };
         if id == HISTORY || id == BOOKMARKS {
             if list.is_empty() {
-                AppendMenuW(m, MF_DISABLED, 0, w!("لا توجد صفحات"))?;
+                AppendMenuW(
+                    m,
+                    MF_DISABLED,
+                    0,
+                    crate::lang::pick(w!("لا توجد صفحات"), w!("No pages")),
+                )?;
             }
             for (i, url) in list.iter().enumerate() {
                 let name = url.chars().take(82).collect::<String>();
@@ -940,14 +1004,21 @@ impl Browser {
             }
             if id == HISTORY && !list.is_empty() {
                 sep()?;
-                add(CLEAR, "مسح سجل Breeze")?;
+                add(
+                    CLEAR,
+                    crate::lang::pick("مسح سجل Breeze", "Clear Breeze history"),
+                )?;
             }
         } else if id == SHIELD {
             AppendMenuW(
                 m,
                 MF_DISABLED,
                 0,
-                &HSTRING::from(format!("طلبات محجوبة في التبويب   {}", p.blocked.get())),
+                &HSTRING::from(local_format!(
+                    "طلبات محجوبة في التبويب   {}",
+                    "Blocked on this tab   {}",
+                    p.blocked.get()
+                )),
             )?;
             AppendMenuW(m, MF_DISABLED, 0, w!("EasyList + EasyPrivacy"))?;
             let exempt = p.exempt(&p.url.borrow());
@@ -956,16 +1027,25 @@ impl Browser {
                     m,
                     MF_DISABLED,
                     0,
-                    w!("حماية البصمة • Canvas و WebGL و Web Audio"),
+                    crate::lang::pick(
+                        w!("حماية البصمة • Canvas و WebGL و Web Audio"),
+                        w!("Fingerprint protection • Canvas, WebGL and Web Audio"),
+                    ),
                 )?;
             }
             if guard::permitted(&p.url.borrow()) {
                 add(
                     TOGGLE,
                     if exempt {
-                        "استئناف الحجب وحماية البصمة للموقع"
+                        crate::lang::pick(
+                            "استئناف الحجب وحماية البصمة للموقع",
+                            "Resume blocking and fingerprint protection for this site",
+                        )
                     } else {
-                        "إيقاف الحجب وحماية البصمة للموقع في هذا التبويب"
+                        crate::lang::pick(
+                            "إيقاف الحجب وحماية البصمة للموقع في هذا التبويب",
+                            "Pause blocking and fingerprint protection for this site in this tab",
+                        )
                     },
                 )?;
             }
@@ -975,31 +1055,55 @@ impl Browser {
                 .borrow()
                 .as_ref()
                 .map(|(_, m)| m.status.borrow().clone())
-                .unwrap_or_else(|| "القوائم المدمجة".into());
+                .unwrap_or_else(|| crate::lang::pick("القوائم المدمجة", "Built-in filters").into());
             AppendMenuW(m, MF_DISABLED, 0, &HSTRING::from(status))?;
-            add(REFRESH, "التحقق من تحديث القوائم الآن")?;
+            add(
+                REFRESH,
+                crate::lang::pick("التحقق من تحديث القوائم الآن", "Check for filter updates"),
+            )?;
         } else {
             if !p.private {
                 if !self.closed.borrow().is_empty() {
-                    add(REOPEN, "إعادة فتح آخر تبويب مغلق\tCtrl+Shift+T")?;
+                    add(
+                        REOPEN,
+                        crate::lang::pick(
+                            "إعادة فتح آخر تبويب مغلق\tCtrl+Shift+T",
+                            "Reopen closed tab\tCtrl+Shift+T",
+                        ),
+                    )?;
                 }
-                add(READ, "قائمة القراءة")?;
+                add(READ, crate::lang::pick("قائمة القراءة", "Reading list"))?;
                 if guard::permitted(&p.url.borrow()) {
                     add(
                         SAVE,
                         if load(self.folder.join("reading.txt")).contains(&*p.url.borrow()) {
-                            "إزالة من قائمة القراءة\tCtrl+Shift+D"
+                            crate::lang::pick(
+                                "إزالة من قائمة القراءة\tCtrl+Shift+D",
+                                "Remove from reading list\tCtrl+Shift+D",
+                            )
                         } else {
-                            "إضافة إلى قائمة القراءة\tCtrl+Shift+D"
+                            crate::lang::pick(
+                                "إضافة إلى قائمة القراءة\tCtrl+Shift+D",
+                                "Add to reading list\tCtrl+Shift+D",
+                            )
                         },
                     )?;
                 }
             }
             if guard::permitted(&p.url.borrow()) {
-                add(DUP, "فتح نسخة من الصفحة")?;
+                add(
+                    DUP,
+                    crate::lang::pick("فتح نسخة من الصفحة", "Duplicate tab"),
+                )?;
             }
             if library::clean(&p.url.borrow()).is_some() {
-                add(CLEAN, "فتح الرابط بدون معاملات التتبع")?;
+                add(
+                    CLEAN,
+                    crate::lang::pick(
+                        "فتح الرابط بدون معاملات التتبع",
+                        "Open without tracking parameters",
+                    ),
+                )?;
             }
             if !p.private || self.controller().is_some() {
                 sep()?;
@@ -1012,23 +1116,35 @@ impl Browser {
                 .count();
             add(
                 SLEEP,
-                &format!("تعليق الخاملة الآن (تلقائي بعد ١٠–١٥ ثانية)   •   {sleeping} معلّق"),
+                &local_format!(
+                    "تعليق الخاملة الآن (تلقائي بعد ١٠–١٥ ثانية)   •   {sleeping} معلّق",
+                    "Suspend idle tabs now (auto after 10–15s)   •   {sleeping} sleeping"
+                ),
             )?;
             add(
                 ECO,
                 if self.eco.get() {
-                    "إيقاف توفير الذاكرة المكثّف"
+                    crate::lang::pick("إيقاف توفير الذاكرة المكثّف", "Disable extra memory savings")
                 } else {
-                    "تشغيل توفير الذاكرة المكثّف…"
+                    crate::lang::pick(
+                        "تشغيل توفير الذاكرة المكثّف…",
+                        "Enable extra memory savings…",
+                    )
                 },
             )?;
-            add(RELEASE, "تحرير ذاكرة المعلّقة وإعادة تحميلها لاحقًا…")?;
+            add(
+                RELEASE,
+                crate::lang::pick(
+                    "تحرير ذاكرة المعلّقة وإعادة تحميلها لاحقًا…",
+                    "Unload sleeping tabs and reload later…",
+                ),
+            )?;
             add(
                 KEEP,
                 if p.keep.get() {
-                    "السماح بتعليق هذا التبويب"
+                    crate::lang::pick("السماح بتعليق هذا التبويب", "Allow tab suspension")
                 } else {
-                    "إبقاء هذا التبويب نشطًا"
+                    crate::lang::pick("إبقاء هذا التبويب نشطًا", "Keep this tab awake")
                 },
             )?;
         }
@@ -1075,26 +1191,51 @@ struct Flyout {
     height: i32,
 }
 thread_local! {static FLY:RefCell<Option<Flyout>>=const{RefCell::new(None)};}
-const FW: i32 = 326;
+const FW: i32 = 378;
 const DIV: i32 = -10000;
 fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
     let private = b.page().private;
     let mut a = vec![
-        (NORMAL, "\u{e710}", "تبويب جديد", "Ctrl+T"),
-        (WINDOW, "\u{e78b}", "نافذة جديدة", "Ctrl+N"),
-        (PRIVATE, "\u{e72e}", "تبويب خاص", "Ctrl+Shift+N"),
+        (
+            NORMAL,
+            "\u{e710}",
+            crate::lang::pick("تبويب جديد", "New tab"),
+            "Ctrl+T",
+        ),
+        (
+            WINDOW,
+            "\u{e78b}",
+            crate::lang::pick("نافذة جديدة", "New window"),
+            "Ctrl+N",
+        ),
+        (
+            PRIVATE,
+            "\u{e72e}",
+            crate::lang::pick("تبويب خاص", "Private tab"),
+            "Ctrl+Shift+N",
+        ),
         (DIV, "", "", ""),
     ];
     if !private {
-        a.push((HISTORY, "\u{e81c}", "السجل", "Ctrl+H"));
-        a.push((BOOKMARKS, "\u{e728}", "المفضلة", ""));
+        a.push((
+            HISTORY,
+            "\u{e81c}",
+            crate::lang::pick("السجل", "History"),
+            "Ctrl+H",
+        ));
+        a.push((
+            BOOKMARKS,
+            "\u{e728}",
+            crate::lang::pick("المفضلة", "Bookmarks"),
+            "",
+        ));
         a.push((
             BAR,
             "\u{e8bc}",
             if b.marks.hidden.get() {
-                "إظهار شريط المفضلة"
+                crate::lang::pick("إظهار شريط المفضلة", "Show bookmarks bar")
             } else {
-                "إخفاء شريط المفضلة"
+                crate::lang::pick("إخفاء شريط المفضلة", "Hide bookmarks bar")
             },
             "Ctrl+Shift+B",
         ));
@@ -1103,38 +1244,107 @@ fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
                 STAR,
                 "\u{e734}",
                 if b.stars.borrow().contains(&*b.page().url.borrow()) {
-                    "إزالة من المفضلة"
+                    crate::lang::pick("إزالة من المفضلة", "Remove bookmark")
                 } else {
-                    "إضافة إلى المفضلة"
+                    crate::lang::pick("إضافة إلى المفضلة", "Bookmark this page")
                 },
                 "Ctrl+D",
             ));
         }
-        a.push((EXTENSIONS, "\u{e74c}", "الإضافات", ""));
-        a.push((STORE_PAGE, "\u{e719}", "متجر كروم", ""));
+        a.push((DIV, "", "", ""));
+        a.push((
+            EXTENSIONS,
+            "\u{e74c}",
+            crate::lang::pick("الإضافات", "Extensions"),
+            "",
+        ));
+        a.push((
+            STORE_PAGE,
+            "\u{e719}",
+            crate::lang::pick("متجر كروم", "Chrome Web Store"),
+            "",
+        ));
     }
     if b.controller().is_some() {
-        a.push((DOWNLOADS, "\u{e896}", "التنزيلات", "Ctrl+J"));
-        a.push((PRINT, "\u{e749}", "طباعة", "Ctrl+P"));
+        a.push((
+            DOWNLOADS,
+            "\u{e896}",
+            crate::lang::pick("التنزيلات", "Downloads"),
+            "Ctrl+J",
+        ));
+        a.push((
+            PRINT,
+            "\u{e749}",
+            crate::lang::pick("طباعة", "Print"),
+            "Ctrl+P",
+        ));
     }
     a.extend([
-        (SHIELD, "\u{ea18}", "الحماية والخصوصية", "‹"),
+        (
+            SHIELD,
+            "\u{ea18}",
+            crate::lang::pick("الحماية والخصوصية", "Privacy and protection"),
+            "‹",
+        ),
         (DIV, "", "", ""),
-        (RESET_ZOOM, "\u{e71e}", "التكبير", ""),
+        (
+            RESET_ZOOM,
+            "\u{e71e}",
+            crate::lang::pick("التكبير", "Zoom"),
+            "",
+        ),
         (DIV, "", "", ""),
-        (FIND_TAB, "\u{e721}", "البحث في التبويبات", "Ctrl+Shift+A"),
-        (EXTRA, "\u{e90f}", "المزيد من الأدوات", "‹"),
+        (
+            FIND_TAB,
+            "\u{e721}",
+            crate::lang::pick("البحث في التبويبات", "Search tabs"),
+            "Ctrl+Shift+A",
+        ),
+        (
+            EXTRA,
+            "\u{e90f}",
+            crate::lang::pick("المزيد من الأدوات", "More tools"),
+            "‹",
+        ),
     ]);
     if !private {
-        a.push((ENGINE, "\u{e713}", "محرك البحث", "‹"))
+        a.push((
+            ENGINE,
+            "\u{e713}",
+            crate::lang::pick("محرك البحث", "Search engine"),
+            "‹",
+        ))
     }
     a.extend([
-        (theme::SYSTEM, "\u{e790}", "المظهر", ""),
-        (DEFAULT_BROWSER, "\u{e774}", "تعيين كمتصفح افتراضي", ""),
-        (ABOUT, "\u{e946}", "حول Breeze", ""),
         (DIV, "", "", ""),
-        (CLOSE, "\u{e711}", "إغلاق التبويب", "Ctrl+W"),
-        (EXIT, "\u{e7e8}", "خروج", ""),
+        (
+            theme::SYSTEM,
+            "\u{e790}",
+            crate::lang::pick("المظهر", "Theme"),
+            "",
+        ),
+        (lang::AR, "\u{e775}", lang::pick("اللغة", "Language"), ""),
+        (DIV, "", "", ""),
+        (
+            DEFAULT_BROWSER,
+            "\u{e774}",
+            crate::lang::pick("تعيين كمتصفح افتراضي", "Set as default browser"),
+            "",
+        ),
+        (
+            ABOUT,
+            "\u{e946}",
+            crate::lang::pick("حول Breeze", "About Breeze"),
+            "",
+        ),
+        (DIV, "", "", ""),
+        (
+            CLOSE,
+            "\u{e711}",
+            crate::lang::pick("إغلاق التبويب", "Close tab"),
+            "Ctrl+W",
+        ),
+        (EXIT, "\u{e7e8}", crate::lang::pick("خروج", "Exit"), ""),
     ]);
     a
 }
@@ -1151,19 +1361,34 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
         &mut mon,
     );
     let area = mon.rcWork;
-    let row = ((area.bottom - area.top - 48) / rows.len() as i32).clamp(22, 35);
+    let divs = rows.iter().filter(|r| r.0 == DIV).count() as i32;
+    let row =
+        ((area.bottom - area.top - 28 - 11 * divs) / (rows.len() as i32 - divs)).clamp(20, 33);
     let mut items = vec![];
-    let mut y = 6;
+    let mut y = 8;
     for (i, icon, label, key) in rows {
-        if i == theme::SYSTEM {
-            for (id, x, w, t) in [
-                (theme::DAY, 8, 51, "فاتح"),
-                (theme::DARK, 61, 54, "داكن"),
-                (theme::SYSTEM, 117, 86, "حسب النظام"),
-            ] {
+        if i == theme::SYSTEM || i == lang::AR {
+            let choices: &[(i32, i32, i32, &str)] = if i == lang::AR {
+                &[
+                    (lang::EN, 12, 107, "English"),
+                    (lang::AR, 123, 107, "العربية"),
+                ]
+            } else {
+                &[
+                    (theme::DAY, 12, 57, crate::lang::pick("فاتح", "Light")),
+                    (theme::DARK, 73, 57, crate::lang::pick("داكن", "Dark")),
+                    (
+                        theme::SYSTEM,
+                        134,
+                        96,
+                        crate::lang::pick("حسب النظام", "System"),
+                    ),
+                ]
+            };
+            for &(id, x, w, t) in choices {
                 items.push(Entry {
                     i: id,
-                    r: rect(x, y + 1, w, row - 2),
+                    r: rect(x, y + 3, w, row - 6),
                     icon: "",
                     label: "",
                     key: t.into(),
@@ -1171,7 +1396,7 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             }
             items.push(Entry {
                 i: DIV,
-                r: rect(205, y, 114, row),
+                r: rect(234, y, FW - 240, row),
                 icon,
                 label,
                 key: String::new(),
@@ -1203,14 +1428,14 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             }
             items.push(Entry {
                 i: DIV,
-                r: rect(198, y, 122, row),
+                r: rect(234, y, FW - 240, row),
                 icon,
                 label,
                 key: String::new(),
             });
             y += row;
         } else {
-            let h = if i == DIV { 9 } else { row };
+            let h = if i == DIV { 11 } else { row };
             items.push(Entry {
                 i,
                 r: rect(6, y, FW - 12, h),
@@ -1221,7 +1446,13 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             y += h;
         }
     }
-    let height = y + 6;
+    if lang::english() {
+        for item in &mut items {
+            let r = item.r;
+            item.r = rect(FW - r.right, r.top, r.right - r.left, r.bottom - r.top);
+        }
+    }
+    let height = y + 8;
     let class = w!("BreezeActions");
     RegisterClassW(&WNDCLASSW {
         lpszClassName: class,
@@ -1233,7 +1464,7 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
     let hwnd = CreateWindowExW(
         WS_EX_TOOLWINDOW,
         class,
-        w!("قائمة Breeze"),
+        crate::lang::pick(w!("قائمة Breeze"), w!("Breeze menu")),
         WS_POPUP,
         (pos.right - FW - 12).min(area.right - FW).max(area.left),
         (pos.top + 113).min(area.bottom - height).max(area.top),
@@ -1289,12 +1520,19 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         continue;
                     }
                     let hot = f.selected == Some(idx);
-                    if matches!(e.i, theme::SYSTEM | theme::DARK | theme::DAY) {
-                        let chosen = theme::selected() == e.i;
+                    if matches!(
+                        e.i,
+                        theme::SYSTEM | theme::DARK | theme::DAY | lang::AR | lang::EN
+                    ) {
+                        let chosen = if matches!(e.i, lang::EN | lang::AR) {
+                            (e.i == lang::EN) == lang::english()
+                        } else {
+                            theme::selected() == e.i
+                        };
                         c.panel(
                             r,
                             if chosen {
-                                MINT
+                                0x80ded7
                             } else if hot {
                                 HOVER
                             } else {
@@ -1307,7 +1545,7 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                             &e.key,
                             14,
                             if chosen { INPUT } else { LIGHT },
-                            true,
+                            chosen,
                             true,
                         );
                         continue;
@@ -1320,36 +1558,40 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         continue;
                     }
                     c.label(
-                        rect(FW - 41, y, 30, ht),
+                        rect(lang::pick(FW - 44, 14), y, 30, ht),
                         e.icon,
                         16,
                         if hot { MINT } else { MUTED },
                         false,
                         true,
                     );
-                    let mut label = rect(
-                        if e.i == DIV {
-                            194
-                        } else if e.key.len() > 2 {
-                            111
-                        } else {
-                            45
-                        },
-                        y,
-                        0,
-                        ht,
-                    );
-                    label.right = FW - 49;
-                    c.right(label, e.label);
+                    let margin = if e.i == DIV {
+                        232
+                    } else if e.key.len() > 3 {
+                        118
+                    } else {
+                        48
+                    };
+                    let label = rect(lang::pick(margin, 52), y, FW - margin - 52, ht);
+                    if lang::english() {
+                        c.label(label, e.label, 16, LIGHT, false, false)
+                    } else {
+                        c.right(label, e.label);
+                    }
                     if !e.key.is_empty() {
+                        let key = if e.key == "‹" && lang::english() {
+                            "›"
+                        } else {
+                            &e.key
+                        };
                         c.label(
-                            rect(17, y, 96, ht),
-                            &e.key,
-                            if e.key == "‹" { 21 } else { 13 },
+                            rect(lang::pick(15, FW - 110), y, 95, ht),
+                            key,
+                            if e.key == "‹" { 20 } else { 13 },
                             MUTED,
                             false,
-                            false,
-                        )
+                            true,
+                        );
                     }
                 }
                 let _ = BitBlt(screen, 0, 0, f.width, f.height, Some(dc), 0, 0, SRCCOPY);
@@ -1416,7 +1658,7 @@ impl Canvas {
             self.0,
             &mut text.encode_utf16().collect::<Vec<_>>(),
             &mut r,
-            DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_RTLREADING,
+            DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_RTLREADING | DT_END_ELLIPSIS,
         );
         SelectObject(self.0, old);
     }

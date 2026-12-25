@@ -249,7 +249,7 @@ impl Manager {
         Self {
             engine: RefCell::new(guard::engine()),
             rx: RefCell::new(None),
-            status: RefCell::new("القوائم المدمجة".into()),
+            status: RefCell::new(crate::lang::pick("القوائم المدمجة", "Built-in filters").into()),
             next: Cell::new(Instant::now()),
             started: Cell::new(false),
         }
@@ -268,9 +268,9 @@ impl Manager {
                             self.engine.replace(next);
                         }
                         let label = if data.cached {
-                            "محفوظة"
+                            crate::lang::pick("محفوظة", "Saved")
                         } else {
-                            "تم التحقق"
+                            crate::lang::pick("تم التحقق", "Verified")
                         };
                         self.status.replace(format!("{label} • {}", data.version));
                         self.next.set(
@@ -285,8 +285,13 @@ impl Manager {
                     Err(mpsc::TryRecvError::Empty) => return,
                     Err(mpsc::TryRecvError::Disconnected) => {
                         if self.next.get() <= Instant::now() {
-                            self.status
-                                .replace("تعذر التحديث • الحماية السابقة مفعّلة".into());
+                            self.status.replace(
+                                crate::lang::pick(
+                                    "تعذر التحديث • الحماية السابقة مفعّلة",
+                                    "Update failed • Previous protection active",
+                                )
+                                .into(),
+                            );
                             self.next.set(Instant::now() + Duration::from_secs(3600));
                         }
                         *channel = None;
@@ -301,7 +306,8 @@ impl Manager {
         let (tx, rx) = mpsc::channel();
         *channel = Some(rx);
         self.next.set(Instant::now());
-        self.status.replace("جارٍ التحقق من القوائم…".into());
+        self.status
+            .replace(crate::lang::pick("جارٍ التحقق من القوائم…", "Checking filters…").into());
         let dir = dir.to_owned();
         let initial = !self.started.replace(true);
         std::thread::spawn(move || {

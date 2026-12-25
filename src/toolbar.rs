@@ -231,13 +231,16 @@ pub unsafe fn click(b: &Browser, index: usize, context: bool) -> Fallible<()> {
             return panel::open(b, &name, address);
         }
     }
-    let mut labels = vec![name.clone(), "إدارة الإضافات".to_owned()];
+    let mut labels = vec![
+        name.clone(),
+        crate::lang::pick("إدارة الإضافات", "Manage extensions").to_owned(),
+    ];
     if options.is_some() {
-        labels.push("خيارات الإضافة".to_owned());
+        labels.push(crate::lang::pick("خيارات الإضافة", "Extension options").to_owned());
     }
     let side_index = labels.len() + 1;
     if side.is_some() {
-        labels.push("فتح اللوحة الجانبية".into());
+        labels.push(crate::lang::pick("فتح اللوحة الجانبية", "Open sidebar").into());
     }
     match extensions::choose(b.hwnd, &labels)? {
         n if n == side_index && side.is_some() => {

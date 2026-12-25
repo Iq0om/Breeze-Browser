@@ -178,7 +178,11 @@ fn unpack(data: &[u8], folder: &std::path::Path, key: &[u8]) -> Fallible<()> {
     }
     let mut manifest: serde_json::Value = serde_json::from_slice(&fs::read(&path)?)?;
     if manifest["manifest_version"] != 3 || manifest["theme"].is_object() {
-        return Err("يدعم Breeze إضافات Manifest V3 المتوافقة فقط".into());
+        return Err(crate::lang::pick(
+            "يدعم Breeze إضافات Manifest V3 المتوافقة فقط",
+            "Breeze supports compatible Manifest V3 extensions only",
+        )
+        .into());
     }
     if let Some(k) = manifest["key"].as_str() {
         let normalized: String = k.chars().filter(|c| !c.is_whitespace()).collect();
@@ -235,7 +239,10 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
         let result = match job.rx.try_recv() {
             Ok(v) => v,
             Err(mpsc::TryRecvError::Empty) => return None,
-            Err(_) => Err("تعذّر إكمال تحميل الإضافة".to_string()),
+            Err(_) => Err(
+                crate::lang::pick("تعذّر إكمال تحميل الإضافة", "Could not load extension")
+                    .to_string(),
+            ),
         };
         Some((job.id.clone(), result))
     });
@@ -248,7 +255,12 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
     if b.page().private || detail(&b.page().url.borrow()).as_ref() != Some(&id) {
         return Ok(());
     }
-    let stage = result.map_err(|e| format!("تعذّر تثبيت الإضافة من المتجر\n{e}"))?;
+    let stage = result.map_err(|e| {
+        local_format!(
+            "تعذّر تثبيت الإضافة من المتجر\n{e}",
+            "Store installation failed\n{e}"
+        )
+    })?;
     let view = b.controller().ok_or("Missing tab")?.CoreWebView2()?;
     let profile = view
         .cast::<ICoreWebView2_13>()?
@@ -258,7 +270,11 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
         let mut p = PWSTR::null();
         item.Id(&mut p)?;
         if take_pwstr(p) == id {
-            return Err("الإضافة مثبتة بالفعل. يمكنك إدارتها من قائمة إضافات كروم.".into());
+            return Err(crate::lang::pick(
+                "الإضافة مثبتة بالفعل. يمكنك إدارتها من قائمة إضافات كروم.",
+                "Already installed. Manage it in the extensions menu.",
+            )
+            .into());
         }
     }
     if !extensions::confirm(b.hwnd, &stage.path().join("manifest.json"), Some(&id))? {
@@ -275,7 +291,10 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
     toolbar::remember(b, &item, dir)?;
     MessageBoxW(
         Some(b.hwnd),
-        w!("تم تثبيت الإضافة. أعد تحميل الصفحات المفتوحة لتطبيقها."),
+        crate::lang::pick(
+            w!("تم تثبيت الإضافة. أعد تحميل الصفحات المفتوحة لتطبيقها."),
+            w!("Extension installed. Reload open pages to apply."),
+        ),
         w!("Breeze"),
         MB_OK,
     );

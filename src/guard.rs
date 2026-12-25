@@ -152,7 +152,12 @@ pub unsafe fn prepare(
                 .video_key
                 .set(format!("{:032x}", u128::from_le_bytes(bytes)));
         }
-        include_str!("video.js").replace("__VIDEO_KEY__", page.video_key.get().unwrap())
+        include_str!("video.js")
+            .replace(
+                "تحميل الفيديو",
+                lang::pick("تحميل الفيديو", "Download video"),
+            )
+            .replace("__VIDEO_KEY__", page.video_key.get().unwrap())
     } else {
         String::new()
     };

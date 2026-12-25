@@ -93,7 +93,13 @@ fn check(root: &Path, manual: bool) -> Fallible<()> {
     let v = latest()?;
     if version(&v)? > version(CURRENT)? {
         if manual {
-            *STATE.lock().unwrap() = ("busy", format!("جارٍ تنزيل الإصدار {v} والتحقق من توقيعه…"));
+            *STATE.lock().unwrap() = (
+                "busy",
+                local_format!(
+                    "جارٍ تنزيل الإصدار {v} والتحقق من توقيعه…",
+                    "Downloading {v} and verifying signature…"
+                ),
+            );
         }
         let (bytes, sig) = fetch(&v)?;
         let dir = tempfile::tempdir_in(root)?;
@@ -159,9 +165,12 @@ pub fn state() -> String {
     let mut value = STATE.lock().unwrap().clone();
     if value.0 != "busy" {
         if let Some(v) = installed().and_then(|root| pending(&root)) {
-            value = ("ready", format!("الإصدار {v} جاهز للتشغيل"));
+            value = (
+                "ready",
+                local_format!("الإصدار {v} جاهز للتشغيل", "Version {v} is ready"),
+            );
         } else if value.0 == "idle" {
-            value.1 = "تحديثات المتصفح".into();
+            value.1 = crate::lang::pick("تحديثات المتصفح", "Browser updates").into();
         }
     }
     serde_json::to_string(&value).unwrap()
@@ -171,7 +180,10 @@ pub fn manual() {
     if s.0 == "busy" {
         return;
     }
-    *s = ("busy", "جارٍ البحث عن تحديثات…".into());
+    *s = (
+        "busy",
+        crate::lang::pick("جارٍ البحث عن تحديثات…", "Checking for updates…").into(),
+    );
     drop(s);
     std::thread::spawn(|| {
         let result = (|| -> Fallible<(&'static str, String)> {
@@ -187,17 +199,26 @@ pub fn manual() {
                 if version(&v)? > version(CURRENT)? {
                     return Ok((
                         "portable",
-                        format!("يتوفر الإصدار {v} للتحميل اليدوي للنسخة المحمولة"),
+                        local_format!(
+                            "يتوفر الإصدار {v} للتحميل اليدوي للنسخة المحمولة",
+                            "Version {v} is available for manual download"
+                        ),
                     ));
                 }
             }
-            Ok(("current", "أنت تستخدم أحدث إصدار من Breeze".into()))
+            Ok((
+                "current",
+                crate::lang::pick("أنت تستخدم أحدث إصدار من Breeze", "Breeze is up to date").into(),
+            ))
         })();
         *STATE.lock().unwrap() = result.unwrap_or_else(|_| {
             (
                 "error",
-                "تعذّر إكمال التحديث. تحقق من الاتصال أو أعد المحاولة بعد انتهاء الفحص التلقائي."
-                    .into(),
+                crate::lang::pick(
+                    "تعذّر إكمال التحديث. تحقق من الاتصال أو أعد المحاولة بعد انتهاء الفحص التلقائي.",
+                    "Update failed. Check your connection or retry after the automatic check.",
+                )
+                .into(),
             )
         });
     });
@@ -217,9 +238,12 @@ fn restart_only_for_new_installed_version() {
 }
 pub unsafe fn restart(b: &super::Browser) -> Fallible<()> {
     use super::*;
-    let root = installed().ok_or("هذه النسخة غير مثبّتة")?;
-    let v = pending(&root).ok_or("التحديث غير جاهز")?;
-    if MessageBoxW(Some(b.hwnd),w!("هل تريد إعادة تشغيل Breeze؟ ستُفتح روابط التبويبات العادية مجددًا. احفظ عملك أولًا، فالتبويبات الخاصة والملفات المحلية والنماذج غير المحفوظة لن تُستعاد."),w!("Breeze"),MB_YESNO|MB_DEFBUTTON2)!=IDYES{return Ok(())}
+    let root = installed().ok_or(crate::lang::pick(
+        "هذه النسخة غير مثبّتة",
+        "This copy is not installed",
+    ))?;
+    let v = pending(&root).ok_or(crate::lang::pick("التحديث غير جاهز", "Update not ready"))?;
+    if MessageBoxW(Some(b.hwnd),crate::lang::pick(w!("هل تريد إعادة تشغيل Breeze؟ ستُفتح روابط التبويبات العادية مجددًا. احفظ عملك أولًا، فالتبويبات الخاصة والملفات المحلية والنماذج غير المحفوظة لن تُستعاد."),w!("Restart Breeze? Save your work first. Regular tab URLs will reopen. Private tabs, local files and unsaved forms will not be restored.")),w!("Breeze"),MB_YESNO|MB_DEFBUTTON2)!=IDYES{return Ok(())}
     let mut urls = Vec::new();
     let mut selected = 0;
     for (i, t) in b.tabs.borrow().iter().enumerate() {
@@ -234,13 +258,19 @@ pub unsafe fn restart(b: &super::Browser) -> Fallible<()> {
     }
     let data = vault::seal_tabs(&serde_json::to_string(&(selected, urls))?)?;
     if data.encode_utf16().count() > 32000 {
-        return Err("روابط التبويبات طويلة جدًا. أغلق بعض التبويبات ثم أعد المحاولة.".into());
+        return Err(crate::lang::pick(
+            "روابط التبويبات طويلة جدًا. أغلق بعض التبويبات ثم أعد المحاولة.",
+            "Tab URLs are too long. Close some tabs and retry.",
+        )
+        .into());
     }
     let mut child = Command::new(root.join(v).join("Breeze.exe"))
         .env("BREEZE_PROTECTED_TABS", data)
         .spawn()?;
     if child.try_wait()?.is_some() {
-        return Err("تعذر تشغيل النسخة الجديدة".into());
+        return Err(
+            crate::lang::pick("تعذر تشغيل النسخة الجديدة", "Could not start new version").into(),
+        );
     }
     panel::close();
     PostMessageW(Some(b.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;

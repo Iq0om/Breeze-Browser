@@ -27,12 +27,15 @@ unsafe fn apply(edit: HWND, id: u32) {
 unsafe fn menu(edit: HWND, owner: HWND) -> Fallible<()> {
     let m = CreatePopupMenu()?;
     for (key, label) in [
-        (WM_UNDO, "تراجع\tCtrl+Z"),
-        (WM_CUT, "قص\tCtrl+X"),
-        (WM_COPY, "نسخ\tCtrl+C"),
-        (WM_PASTE, "لصق\tCtrl+V"),
-        (WM_CLEAR, "حذف\tDel"),
-        (EM_SETSEL, "تحديد الكل\tCtrl+A"),
+        (WM_UNDO, crate::lang::pick("تراجع\tCtrl+Z", "Undo\tCtrl+Z")),
+        (WM_CUT, crate::lang::pick("قص\tCtrl+X", "Cut\tCtrl+X")),
+        (WM_COPY, crate::lang::pick("نسخ\tCtrl+C", "Copy\tCtrl+C")),
+        (WM_PASTE, crate::lang::pick("لصق\tCtrl+V", "Paste\tCtrl+V")),
+        (WM_CLEAR, crate::lang::pick("حذف\tDel", "Delete\tDel")),
+        (
+            EM_SETSEL,
+            crate::lang::pick("تحديد الكل\tCtrl+A", "Select all\tCtrl+A"),
+        ),
     ] {
         AppendMenuW(m, MF_STRING, key as usize, &HSTRING::from(label))?;
     }
