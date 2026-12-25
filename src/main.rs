@@ -12,6 +12,7 @@ use fullscreen::*;
 mod library;
 mod mdm;
 mod panel;
+mod routing;
 use library::*;
 mod quality;
 mod toolbar;
@@ -970,6 +971,24 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     DefWindowProcW(hwnd, msg, wp, lp)
 }
 fn main() {
+    if let Some(root) = upgrade::installed() {
+        unsafe {
+            let _ =
+                windows::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID(routing::APP_ID);
+        }
+        if let Some(exe) = routing::target(&root) {
+            if exe
+                .parent()
+                .and_then(|p| p.file_name())
+                .and_then(|x| x.to_str())
+                .and_then(routing::version)
+                > routing::version(env!("CARGO_PKG_VERSION"))
+                && routing::launch(&exe).is_ok()
+            {
+                return;
+            }
+        }
+    }
     let restored = std::env::var("BREEZE_RESTART_TABS").ok();
     std::env::remove_var("BREEZE_RESTART_TABS");
     upgrade::start();

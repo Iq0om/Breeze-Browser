@@ -1,10 +1,11 @@
 [package]
 name="breeze"
-version="0.9.3"
+version="0.9.4"
 edition="2021"
+default-run="breeze"
 [dependencies]
 webview2-com="0.38"
-windows={version="0.61",features=["Win32_UI_WindowsAndMessaging","Win32_UI_Controls_Dialogs","Win32_System_Com","Win32_Graphics_Gdi","Win32_Graphics_Dwm","Win32_UI_HiDpi","Win32_Networking_WinHttp","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse"]}
+windows={version="0.61",features=["Win32_UI_Shell_PropertiesSystem","Win32_Storage_FileSystem","Win32_System_Com_StructuredStorage","Win32_System_Variant","Win32_UI_WindowsAndMessaging","Win32_UI_Controls_Dialogs","Win32_System_Com","Win32_Graphics_Gdi","Win32_Graphics_Dwm","Win32_UI_HiDpi","Win32_Networking_WinHttp","Win32_System_LibraryLoader","Win32_UI_Input_KeyboardAndMouse"]}
 url="2"
 adblock = "0.14"
 

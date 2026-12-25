@@ -15,10 +15,11 @@ $binding=$all|Where-Object name -eq webview2-com-sys
 $loader=Join-Path (Split-Path $binding.manifest_path) 'x64\WebView2Loader.dll'
 if((Get-FileHash $loader).Hash -ne '8427B1FC58EC707813E5C0A51EB5D69397BB333250A7B891BE4D3B123F1E0F1C'){throw 'Unexpected loader'}
 New-Item dist\portable -ItemType Directory -Force|Out-Null
+Copy-Item "$env:CARGO_TARGET_DIR\release\launcher.exe" dist\BreezeLauncher.exe -Force
 Copy-Item "$env:CARGO_TARGET_DIR\release\breeze.exe" 'dist\portable\Breeze.exe' -Force
 Copy-Item $loader,README.md,THIRD-PARTY.txt dist\portable -Force
-$zip='dist\Breeze-Portable-0.9.3-x64.zip'
-$setup='dist\Breeze-Setup-0.9.3-x64.exe'
+$zip='dist\Breeze-Portable-0.9.4-x64.zip'
+$setup='dist\Breeze-Setup-0.9.4-x64.exe'
 Compress-Archive -Path dist\portable\Breeze.exe,dist\portable\WebView2Loader.dll,dist\portable\README.md,dist\portable\THIRD-PARTY.txt -DestinationPath $zip -Force
 makensis -V2 setup.nsi
 if($LASTEXITCODE -or !(Test-Path $setup)){throw 'Installer build failed'}

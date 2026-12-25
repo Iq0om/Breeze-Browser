@@ -145,7 +145,7 @@ pub fn start() {
     });
 }
 static STATE: std::sync::Mutex<(&str, String)> = std::sync::Mutex::new(("idle", String::new()));
-fn installed() -> Option<std::path::PathBuf> {
+pub fn installed() -> Option<std::path::PathBuf> {
     let root = Path::new(&std::env::var_os("LOCALAPPDATA")?).join("Programs\\Breeze");
     (std::env::current_exe().ok()? == root.join(CURRENT).join("Breeze.exe")).then_some(root)
 }
