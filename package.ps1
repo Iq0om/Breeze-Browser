@@ -18,8 +18,8 @@ New-Item dist\portable -ItemType Directory -Force|Out-Null
 Copy-Item "$env:CARGO_TARGET_DIR\release\launcher.exe" dist\BreezeLauncher.exe -Force
 Copy-Item "$env:CARGO_TARGET_DIR\release\breeze.exe" 'dist\portable\Breeze.exe' -Force
 Copy-Item $loader,README.md,THIRD-PARTY.txt dist\portable -Force
-$zip='dist\Breeze-Portable-0.9.10-x64.zip'
-$setup='dist\Breeze-Setup-0.9.10-x64.exe'
+$zip='dist\Breeze-Portable-0.9.11-x64.zip'
+$setup='dist\Breeze-Setup-0.9.11-x64.exe'
 Compress-Archive -Path dist\portable\Breeze.exe,dist\portable\WebView2Loader.dll,dist\portable\README.md,dist\portable\THIRD-PARTY.txt -DestinationPath $zip -Force
 makensis -V2 setup.nsi
 if($LASTEXITCODE -or !(Test-Path $setup)){throw 'Installer build failed'}

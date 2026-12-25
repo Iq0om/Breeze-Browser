@@ -1,5 +1,4 @@
 fn styled(html: &str, en: bool) -> String {
-    use base64::Engine;
     let mut s = html.to_owned();
     // Localize the static template before inserting user data.
     if en {
@@ -18,17 +17,13 @@ fn styled(html: &str, en: bool) -> String {
             ("احفظ عملك أولًا. ستُستعاد روابط التبويبات العادية فقط، دون التبويبات الخاصة أو بيانات النماذج.","Save your work first. Only regular tab URLs will reopen. Private tabs and form data will not be restored.")
         ]{s=s.replace(ar,english);}
     }
-    s.replacen(
-        "__TAJAWAL__",
-        &base64::engine::general_purpose::STANDARD.encode(ui::TAJAWAL),
-        1,
-    )
+    s.replacen("__FONT_CSS__", &typeface::css(), 1)
 }
 #[test]
 fn language_templates() {
     for html in [include_str!("about.html"), include_str!("hub.html")] {
         let en = styled(html, true);
-        assert!(en.contains("dir=\"ltr\"") && !en.contains("__TAJAWAL__"));
+        assert!(en.contains("dir=\"ltr\"") && !en.contains("__FONT_CSS__"));
         assert!(!en.chars().any(|c| ('ء'..='ي').contains(&c)));
         assert!(styled(html, false).contains("dir=\"rtl\""));
     }

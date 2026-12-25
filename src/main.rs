@@ -903,7 +903,8 @@ impl Browser {
                         self.sync();
                     }
                     theme::DAY | theme::DARK | theme::SYSTEM => theme::refresh(self, Some(id))?,
-                    MENU => ui::flyout(self)?,
+                    MENU | typeface::MENU_ID => ui::flyout(self, id == typeface::MENU_ID)?,
+                    typeface::FIRST..=typeface::LAST => typeface::apply(self, id)?,
                     EXTRA | SHIELD => self.menu(id)?,
                     ABOUT | HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
                         panel::hub(self, if id == EXTENSIONS { ALL_ADDONS } else { id })?
@@ -1178,6 +1179,7 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
     fs::create_dir_all(&folder)?;
     theme::load(&folder);
     lang::load(&folder);
+    typeface::load(&folder);
     let edit = create_edit(hwnd)?;
     let b = browser_state(folder, hwnd, edit);
     match vault::history(&b.folder,vault::Change::Load){

@@ -1,4 +1,5 @@
 use super::*;
+pub mod typeface;
 pub const NEW: i32 = 1;
 pub const PRIVATE: i32 = 2;
 pub const NORMAL: i32 = 3;
@@ -107,9 +108,17 @@ impl Drop for Face {
     }
 }
 thread_local! {
- static FACES:RefCell<std::collections::HashMap<(i32,bool,bool),Face>>=RefCell::new(std::collections::HashMap::new());
+ static FACES:RefCell<std::collections::HashMap<(i32,bool,bool,usize),Face>>=RefCell::new(std::collections::HashMap::new());
 }
 unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
+    font_at(
+        size,
+        bold,
+        icons,
+        if icons { 0 } else { typeface::current() },
+    )
+}
+unsafe fn font_at(size: i32, bold: bool, icons: bool, index: usize) -> HFONT {
     let size = if !icons && (13..=15).contains(&size) {
         size + 1
     } else {
@@ -118,49 +127,12 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
     FACES.with(|cache| {
         cache
             .borrow_mut()
-            .entry((size, bold, icons))
-            .or_insert_with(|| Face(make_font(size, bold, icons)))
+            .entry((size, bold, icons, index))
+            .or_insert_with(|| Face(make_font(size, bold, icons, index)))
             .0
     })
 }
-pub const TAJAWAL: &[u8] = include_bytes!("../fonts/tajawal/Tajawal-Regular.ttf");
-const TAJAWAL_BOLD: &[u8] = include_bytes!("../fonts/tajawal/Tajawal-Bold.ttf");
-fn has_tajawal() -> bool {
-    static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *LOADED.get_or_init(|| {
-        [TAJAWAL, TAJAWAL_BOLD].iter().all(|data| {
-            let mut count = 0;
-            let handle = unsafe {
-                AddFontMemResourceEx(
-                    data.as_ptr().cast(),
-                    data.len() as u32,
-                    None,
-                    &raw mut count,
-                )
-            };
-            !handle.is_invalid() && count > 0
-        })
-    })
-}
-#[test]
-fn bundled_font() {
-    unsafe {
-        assert!(has_tajawal());
-        let dc = CreateCompatibleDC(None);
-        for bold in [false, true] {
-            let old = SelectObject(dc, font(16, bold, false).into());
-            let mut face = [0u16; 64];
-            GetTextFaceW(dc, Some(&mut face));
-            assert_eq!(
-                String::from_utf16_lossy(&face).trim_end_matches(char::from(0)),
-                "Tajawal"
-            );
-            SelectObject(dc, old);
-        }
-        let _ = DeleteDC(dc);
-    }
-}
-unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
+unsafe fn make_font(size: i32, bold: bool, icons: bool, index: usize) -> HFONT {
     CreateFontW(
         -size,
         0,
@@ -177,10 +149,8 @@ unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
         0,
         if icons {
             w!("Segoe MDL2 Assets")
-        } else if has_tajawal() {
-            w!("Tajawal")
         } else {
-            w!("Segoe UI")
+            typeface::face(index)
         },
     )
 }
@@ -1323,6 +1293,12 @@ fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
             crate::lang::pick("المظهر", "Theme"),
             "",
         ),
+        (
+            typeface::MENU_ID,
+            "\u{e8d2}",
+            lang::pick("خط الواجهة", "Interface font"),
+            typeface::short(),
+        ),
         (lang::AR, "\u{e775}", lang::pick("اللغة", "Language"), ""),
         (DIV, "", "", ""),
         (
@@ -1348,8 +1324,24 @@ fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
     ]);
     a
 }
-pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
-    let rows = rows(b);
+pub unsafe fn flyout(b: &Browser, fonts: bool) -> Fallible<()> {
+    let rows = if fonts {
+        let mut list = vec![
+            (
+                MENU,
+                "\u{e72b}",
+                lang::pick("خط الواجهة", "Interface font"),
+                "",
+            ),
+            (DIV, "", "", ""),
+        ];
+        for (i, name) in typeface::NAMES.iter().enumerate() {
+            list.push((typeface::FIRST + i as i32, "", *name, ""));
+        }
+        list
+    } else {
+        rows(b)
+    };
     let mut pos = RECT::default();
     GetWindowRect(b.hwnd, &mut pos)?;
     let mut mon = MONITORINFO {
@@ -1435,7 +1427,13 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             });
             y += row;
         } else {
-            let h = if i == DIV { 11 } else { row };
+            let h = if i == DIV {
+                11
+            } else if (typeface::FIRST..=typeface::LAST).contains(&i) {
+                ((area.bottom - area.top - 80) / typeface::NAMES.len() as i32).clamp(42, 62)
+            } else {
+                row
+            };
             items.push(Entry {
                 i,
                 r: rect(6, y, FW - 12, h),
@@ -1520,6 +1518,10 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         continue;
                     }
                     let hot = f.selected == Some(idx);
+                    if (typeface::FIRST..=typeface::LAST).contains(&e.i) {
+                        typeface::preview(&c, r, (e.i - typeface::FIRST) as usize, hot);
+                        continue;
+                    }
                     if matches!(
                         e.i,
                         theme::SYSTEM | theme::DARK | theme::DAY | lang::AR | lang::EN
