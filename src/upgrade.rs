@@ -70,7 +70,7 @@ fn fetch(v: &str) -> Fallible<(Vec<u8>, Vec<u8>)> {
 fn active(root: &Path) -> bool {
     fs::read_to_string(root.join("current.txt")).is_ok_and(|s| s.trim() == CURRENT)
 }
-fn check(root: &Path) -> Fallible<()> {
+fn check(root: &Path, manual: bool) -> Fallible<()> {
     let _lock = fs::OpenOptions::new()
         .create(true)
         .truncate(false)
@@ -81,16 +81,20 @@ fn check(root: &Path) -> Fallible<()> {
         return Ok(());
     }
     let stamp = root.join("last-check");
-    if fs::metadata(&stamp)
-        .and_then(|m| m.modified())
-        .ok()
-        .and_then(|t| t.elapsed().ok())
-        .is_some_and(|age| age < Duration::from_secs(6 * 3600))
+    if !manual
+        && fs::metadata(&stamp)
+            .and_then(|m| m.modified())
+            .ok()
+            .and_then(|t| t.elapsed().ok())
+            .is_some_and(|age| age < Duration::from_secs(6 * 3600))
     {
         return Ok(());
     }
     let v = latest()?;
     if version(&v)? > version(CURRENT)? {
+        if manual {
+            *STATE.lock().unwrap() = ("busy", format!("جارٍ تنزيل الإصدار {v} والتحقق من توقيعه…"));
+        }
         let (bytes, sig) = fetch(&v)?;
         let dir = tempfile::tempdir_in(root)?;
         let file = dir.path().join("setup.exe");
@@ -135,11 +139,114 @@ pub fn start() {
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(5));
         while active(&root) {
-            let _ = check(&root);
+            let _ = check(&root, false);
             std::thread::sleep(Duration::from_secs(3600));
         }
     });
 }
+static STATE: std::sync::Mutex<(&str, String)> = std::sync::Mutex::new(("idle", String::new()));
+fn installed() -> Option<std::path::PathBuf> {
+    let root = Path::new(&std::env::var_os("LOCALAPPDATA")?).join("Programs\\Breeze");
+    (std::env::current_exe().ok()? == root.join(CURRENT).join("Breeze.exe")).then_some(root)
+}
+fn pending(root: &Path) -> Option<String> {
+    let s = fs::read_to_string(root.join("current.txt")).ok()?;
+    let v = s.trim();
+    (version(v).ok()? > version(CURRENT).ok()? && root.join(v).join("Breeze.exe").is_file())
+        .then(|| v.to_string())
+}
+pub fn state() -> String {
+    let mut value = STATE.lock().unwrap().clone();
+    if value.0 != "busy" {
+        if let Some(v) = installed().and_then(|root| pending(&root)) {
+            value = ("ready", format!("الإصدار {v} جاهز للتشغيل"));
+        } else if value.0 == "idle" {
+            value.1 = "تحديثات المتصفح".into();
+        }
+    }
+    serde_json::to_string(&value).unwrap()
+}
+pub fn manual() {
+    let mut s = STATE.lock().unwrap();
+    if s.0 == "busy" {
+        return;
+    }
+    *s = ("busy", "جارٍ البحث عن تحديثات…".into());
+    drop(s);
+    std::thread::spawn(|| {
+        let result = (|| -> Fallible<(&'static str, String)> {
+            if let Some(root) = installed() {
+                if pending(&root).is_none() {
+                    if !active(&root) {
+                        return Err("missing installation".into());
+                    }
+                    check(&root, true)?;
+                }
+            } else {
+                let v = latest()?;
+                if version(&v)? > version(CURRENT)? {
+                    return Ok((
+                        "portable",
+                        format!("يتوفر الإصدار {v} للتحميل اليدوي للنسخة المحمولة"),
+                    ));
+                }
+            }
+            Ok(("current", "أنت تستخدم أحدث إصدار من Breeze".into()))
+        })();
+        *STATE.lock().unwrap() = result.unwrap_or_else(|_| {
+            (
+                "error",
+                "تعذّر إكمال التحديث. تحقق من الاتصال أو أعد المحاولة بعد انتهاء الفحص التلقائي."
+                    .into(),
+            )
+        });
+    });
+}
+#[cfg(test)]
+#[test]
+fn restart_only_for_new_installed_version() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    for tag in [CURRENT, "0.1.0", "../outside", "99.1.0"] {
+        fs::write(root.join("current.txt"), tag).unwrap();
+        assert!(pending(root).is_none());
+    }
+    fs::create_dir(root.join("99.1.0")).unwrap();
+    fs::write(root.join("99.1.0/Breeze.exe"), []).unwrap();
+    assert_eq!(pending(root).as_deref(), Some("99.1.0"));
+}
+pub unsafe fn restart(b: &super::Browser) -> Fallible<()> {
+    use super::*;
+    let root = installed().ok_or("هذه النسخة غير مثبّتة")?;
+    let v = pending(&root).ok_or("التحديث غير جاهز")?;
+    if MessageBoxW(Some(b.hwnd),w!("هل تريد إعادة تشغيل Breeze؟ ستُفتح روابط التبويبات العادية مجددًا. احفظ عملك أولًا، فالتبويبات الخاصة والملفات المحلية والنماذج غير المحفوظة لن تُستعاد."),w!("Breeze"),MB_YESNO|MB_DEFBUTTON2)!=IDYES{return Ok(())}
+    let mut urls = Vec::new();
+    let mut selected = 0;
+    for (i, t) in b.tabs.borrow().iter().enumerate() {
+        let p = &t.page;
+        let url = p.url.borrow();
+        if !p.private && guard::permitted(&url) && (p.safe_get.get() || p.discarded.get()) {
+            if i == b.index.get() {
+                selected = urls.len()
+            }
+            urls.push(url.clone());
+        }
+    }
+    let data = serde_json::to_string(&(selected, urls))?;
+    if data.encode_utf16().count() > 32000 {
+        return Err("روابط التبويبات طويلة جدًا. أغلق بعض التبويبات ثم أعد المحاولة.".into());
+    }
+    let mut child = Command::new(root.join(v).join("Breeze.exe"))
+        .env("BREEZE_RESTART_TABS", data)
+        .spawn()?;
+    if child.try_wait()?.is_some() {
+        return Err("تعذر تشغيل النسخة الجديدة".into());
+    }
+    panel::close();
+    PostMessageW(Some(b.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -179,4 +286,23 @@ mod tests {
         assert_eq!(v, CURRENT);
         fetch(&v).unwrap();
     }
+}
+
+#[test]
+#[ignore]
+fn manual_network_check() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    fs::write(root.join("current.txt"), CURRENT).unwrap();
+    fs::write(root.join("last-check"), "cached").unwrap();
+    check(root, false).unwrap();
+    assert_eq!(
+        fs::read_to_string(root.join("last-check")).unwrap(),
+        "cached"
+    );
+    // Never install future releases from a test.
+    let remote = latest().unwrap();
+    assert!(version(&remote).unwrap() <= version(CURRENT).unwrap());
+    check(root, true).unwrap();
+    assert_eq!(fs::read_to_string(root.join("last-check")).unwrap(), remote);
 }

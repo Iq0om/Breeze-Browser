@@ -777,7 +777,7 @@ impl Browser {
                         }
                     }
                     MENU | SHIELD => self.menu(id)?,
-                    HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
+                    ABOUT | HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
                         panel::hub(self, if id == EXTENSIONS { ALL_ADDONS } else { id })?
                     }
                     CLEAR => {
@@ -940,9 +940,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     DefWindowProcW(hwnd, msg, wp, lp)
 }
 fn main() {
+    let restored = std::env::var("BREEZE_RESTART_TABS").ok();
+    std::env::remove_var("BREEZE_RESTART_TABS");
     upgrade::start();
     unsafe {
-        if let Err(e) = run() {
+        if let Err(e) = run(restored) {
             report(HWND::default(), &e.to_string());
         }
     }
@@ -959,7 +961,7 @@ unsafe fn memory_hint(c: &ICoreWebView2Controller, low: bool) {
         });
     }
 }
-unsafe fn run() -> Fallible<()> {
+unsafe fn run(restored: Option<String>) -> Fallible<()> {
     use windows::Win32::UI::HiDpi::*;
     let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_UNAWARE_GDISCALED);
     CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
@@ -1021,7 +1023,26 @@ unsafe fn run() -> Fallible<()> {
         editing: Cell::new(false),
     });
     APP.with(|a| a.replace(Some(b.clone())));
-    b.open(false, "")?;
+    if let Some((index, urls)) =
+        restored.and_then(|s| serde_json::from_str::<(usize, Vec<String>)>(&s).ok())
+    {
+        for u in urls.into_iter().filter(|u| guard::permitted(u)) {
+            let page = Page::default();
+            page.url.replace(u);
+            page.discarded.set(true);
+            b.tabs.borrow_mut().push(Tab {
+                page: Rc::new(page),
+                controller: None,
+            });
+        }
+        let count = b.tabs.borrow().len();
+        if count > 0 {
+            b.activate(index.min(count - 1))?;
+        }
+    }
+    if b.tabs.borrow().is_empty() {
+        b.open(false, "")?;
+    }
     let _ = ShowWindow(hwnd, SW_SHOW);
     b.focus();
     SetTimer(Some(hwnd), 1, 5000, None);

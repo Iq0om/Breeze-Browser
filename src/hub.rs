@@ -5,6 +5,15 @@ pub struct Data {
     pub keys: Vec<String>,
 }
 pub fn make(b: &Browser, mode: i32) -> Fallible<Data> {
+    if mode == ABOUT {
+        return Ok(Data {
+            mode,
+            keys: vec![],
+            html: include_str!("about.html")
+                .replace("__VERSION__", env!("CARGO_PKG_VERSION"))
+                .replace("__STATE__", &upgrade::state()),
+        });
+    }
     let mut keys = Vec::new();
     let mut rows = Vec::new();
     if mode == ALL_ADDONS {
@@ -62,6 +71,18 @@ pub fn make(b: &Browser, mode: i32) -> Fallible<Data> {
     })
 }
 pub unsafe fn dispatch(b: &Browser, mode: i32, cmd: String, key: String) -> Fallible<()> {
+    if mode == ABOUT {
+        match cmd.as_str() {
+            "check" => upgrade::manual(),
+            "restart" => upgrade::restart(b)?,
+            "release" => b.open(
+                false,
+                "https://github.com/Iq0om/Breeze-Browser/releases/latest",
+            )?,
+            _ => {}
+        }
+        return Ok(());
+    }
     if b.page().private {
         return Ok(());
     }

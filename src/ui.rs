@@ -26,6 +26,7 @@ pub const TOGGLE: i32 = 21;
 pub const REFRESH: i32 = 20;
 pub const RELEASE: i32 = 19;
 pub const ADDON: i32 = 40;
+pub const ABOUT: i32 = 20111;
 pub const DEFAULT_BROWSER: i32 = 29;
 pub const LINK: i32 = 30;
 pub const TAB: i32 = 100;
@@ -819,6 +820,7 @@ impl Browser {
                 },
             )?;
             sep()?;
+            add(ABOUT, "حول Breeze")?;
             add(CLOSE, "إغلاق التبويب\tCtrl+W")?;
         }
         let mut bounds = RECT::default();

@@ -51,6 +51,19 @@ unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM
         close();
         return LRESULT(0);
     }
+    if msg == WM_TIMER && w.0 == 71 {
+        let c = CURRENT.with(|s| {
+            s.borrow()
+                .as_ref()
+                .filter(|p| p.window == hwnd)
+                .map(|p| p.controller.clone())
+        });
+        if let Some(view) = c.and_then(|c| c.CoreWebView2().ok()) {
+            let js = format!("window.render?.(...{})", upgrade::state());
+            let _ = view.ExecuteScript(&HSTRING::from(js), None);
+        }
+        return LRESULT(0);
+    }
     if msg == WM_SIZE {
         let c = CURRENT.with(|s| {
             s.borrow()
@@ -70,18 +83,23 @@ pub unsafe fn open(b: &Browser, name: &str, address: &str) -> Fallible<()> {
     show(b, name, address, None)
 }
 pub unsafe fn hub(b: &Browser, mode: i32) -> Fallible<()> {
-    if b.page().private {
+    if b.page().private && mode != ABOUT {
         return Ok(());
     }
     show(
         b,
-        "Breeze",
+        if mode == ABOUT {
+            "حول Breeze"
+        } else {
+            "Breeze"
+        },
         "https://hub.invalid/",
         Some(hub::make(b, mode)?),
     )
 }
 unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -> Fallible<()> {
-    if b.page().private {
+    let about = hub.as_ref().is_some_and(|h| h.mode == ABOUT);
+    if b.page().private && !about {
         return Ok(());
     }
     close();
@@ -109,12 +127,16 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
     });
     let mut r = RECT::default();
     GetWindowRect(b.hwnd, &mut r)?;
-    let width = if internal {
+    let width = if about {
+        560
+    } else if internal {
         (r.right - r.left - 56).clamp(575, 850)
     } else {
         440
     };
-    let height = if internal {
+    let height = if about {
+        425
+    } else if internal {
         (r.bottom - r.top - 60).clamp(395, 730)
     } else {
         550
@@ -313,6 +335,9 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
         v.Navigate(&HSTRING::from(address))?;
     }
     CURRENT.with(|s| s.replace(Some(holder)));
+    if about {
+        SetTimer(Some(hwnd), 71, 750, None);
+    }
     if docked {
         b.layout();
     }

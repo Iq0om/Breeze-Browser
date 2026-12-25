@@ -1,0 +1,26 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>حول Breeze</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f3f6ff;background:radial-gradient(ellipse at 90% 0,#20343c,transparent 60%),#141620;font:16px/1.65 "Segoe UI",sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(90%,590px);padding:24px 0}header,.row{display:flex;align-items:center;gap:18px}svg{width:68px;background:#101823;border-radius:22px;padding:12px}h1{font-size:26px;margin:0}small,p{color:#b6bfd1;margin:0;font-size:14px}
+section{background:#222633;border:1px solid #363e50;border-radius:18px;padding:22px;margin:22px 0 14px}i{display:block;width:11px;height:11px;background:#a6afff;border-radius:50%;flex:none}#status{font-weight:600}a{display:inline-block;text-decoration:none;color:#0e2627;background:#76e5ce;padding:8px 19px;border-radius:22px;font-weight:600;margin-top:19px}a:hover{background:#a4ffeb}a:focus-visible{outline:3px solid white;outline-offset:4px}a[hidden]{display:none}body[data-state=busy] i{animation:pulse 1s infinite alternate}body[data-state=error] i{background:#ff967a}body[data-state=ready] i,body[data-state=current] i{background:#76e5ce}@keyframes pulse{to{opacity:.25}}
+</style>
+<main><header><svg viewBox="0 0 48 48" fill="none" stroke="#76e5ce" stroke-width="4" stroke-linecap="round"><path d="M5 17h23a6 6 0 1 0-6-6M9 25h28a6 6 0 1 0-6-6M15 33h11a5 5 0 1 1-5 5"/></svg><div><h1>حول <bdi>Breeze</bdi></h1><small>الإصدار <bdi>__VERSION__</bdi> · Windows x64</small></div></header>
+<section><div class="row"><i></i><div id="status" role="status">تحديثات المتصفح</div></div>
+<a id="action" href="https://hub.invalid/check">التحقق من التحديثات</a></section>
+<p id="note">يُفحص الإصدار على GitHub ويُتحقق من توقيع التحديث قبل تثبيته.</p></main>
+<script>
+let previous;
+function render(state,message){
+ if(previous===state+message)return;previous=state+message;
+ document.body.dataset.state=state;
+ document.querySelector('#status').textContent=message;
+ const link=document.querySelector('#action'),ready=state==='ready',manual=state==='portable';
+ link.hidden=state==='busy';
+ link.href='https://hub.invalid/'+(ready?'restart':manual?'release':'check');
+ link.textContent=ready?'إعادة التشغيل لتطبيق التحديث':manual?'فتح صفحة التنزيل':state==='error'?'إعادة المحاولة':'التحقق من التحديثات';
+ if(ready)document.querySelector('#note').textContent='احفظ عملك أولًا. ستُستعاد روابط التبويبات العادية فقط، دون التبويبات الخاصة أو بيانات النماذج.';
+}
+render(...__STATE__);
+</script></html>
