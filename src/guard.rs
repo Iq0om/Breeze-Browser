@@ -8,6 +8,39 @@ pub fn engine() -> Engine {
         .expect("embedded lists");
     rules
 }
+pub fn local_html(raw: &str) -> Option<String> {
+    let path = std::path::Path::new(raw);
+    if !path.is_absolute()
+        || !matches!(path.components().next()?,std::path::Component::Prefix(p) if matches!(p.kind(),std::path::Prefix::Disk(_)))
+        || raw[2..].contains(':')
+        || !matches!(
+            path.extension()?.to_str()?.to_ascii_lowercase().as_str(),
+            "html" | "htm"
+        )
+        || !path.is_file()
+    {
+        return None;
+    }
+    Some(url::Url::from_file_path(path).ok()?.into())
+}
+#[test]
+fn html_association() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("test file.HTML");
+    std::fs::write(&path, b"ok").unwrap();
+    let url = local_html(path.to_str().unwrap()).unwrap();
+    assert!(url.ends_with("test%20file.HTML"));
+    assert!(!permitted(&url));
+    for bad in [
+        r"\\host\x.html",
+        "file:///C:/x.html",
+        "relative.htm",
+        "https://example.com",
+        "C:\\x.exe",
+    ] {
+        assert!(local_html(bad).is_none())
+    }
+}
 pub fn permitted(uri: &str) -> bool {
     url::Url::parse(uri).is_ok_and(|u| {
         matches!(u.scheme(), "https" | "http")
@@ -247,7 +280,9 @@ pub unsafe fn secure(
                 let mut ptr = PWSTR::null();
                 a.Uri(&mut ptr)?;
                 let url = take_pwstr(ptr);
-                if !permitted(&url) {
+                if !permitted(&url)
+                    && current.local_html.borrow_mut().take().as_deref() != Some(&url)
+                {
                     a.SetCancel(true)?;
                     current.loading.set(false);
                     redraw(hwnd);

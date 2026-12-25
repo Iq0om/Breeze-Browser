@@ -1,16 +1,16 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
-Name "Breeze 0.9.0"
-OutFile "dist\Breeze-Setup-0.9.0-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Breeze\0.9.0"
+Name "Breeze 0.9.1"
+OutFile "dist\Breeze-Setup-0.9.1-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\Breeze\0.9.1"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "breeze.ico"
-VIProductVersion "0.9.0.0"
+VIProductVersion "0.9.1.0"
 VIAddVersionKey "ProductName" "Breeze"
 VIAddVersionKey "FileDescription" "Breeze browser installer"
-VIAddVersionKey "FileVersion" "0.9.0"
+VIAddVersionKey "FileVersion" "0.9.1"
 VIAddVersionKey "LegalCopyright" "Breeze contributors"
 !define MUI_ABORTWARNING
 !define MUI_ICON "breeze.ico"
@@ -54,13 +54,34 @@ Section "Breeze"
   File "dist\portable\THIRD-PARTY.txt"
   File "dist\portable\README.md"
   FileOpen $1 "$INSTDIR\..\current.txt" w
-  FileWrite $1 "0.9.0"
+  FileWrite $1 "0.9.1"
   FileClose $1
+  WriteRegStr HKCU "Software\Classes\BreezeHTML" "" "Breeze HTML Document"
+  WriteRegStr HKCU "Software\Classes\BreezeHTML\DefaultIcon" "" '"$INSTDIR\Breeze.exe",0'
+  WriteRegStr HKCU "Software\Classes\BreezeHTML\shell\open\command" "" '"$INSTDIR\Breeze.exe" "%1"'
+  WriteRegStr HKCU "Software\Classes\BreezeURL" "" "Breeze Web Link"
+  WriteRegStr HKCU "Software\Classes\BreezeURL" "URL Protocol" ""
+  WriteRegStr HKCU "Software\Classes\BreezeURL\DefaultIcon" "" '"$INSTDIR\Breeze.exe",0'
+  WriteRegStr HKCU "Software\Classes\BreezeURL\shell\open\command" "" '"$INSTDIR\Breeze.exe" "%1"'
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\Breeze" "" "Breeze"
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\Breeze\DefaultIcon" "" '"$INSTDIR\Breeze.exe",0'
+  WriteRegStr HKCU "Software\Clients\StartMenuInternet\Breeze\shell\open\command" "" '"$INSTDIR\Breeze.exe"'
+  !define CAP "Software\Clients\StartMenuInternet\Breeze\Capabilities"
+  WriteRegStr HKCU "${CAP}" "ApplicationName" "Breeze"
+  WriteRegStr HKCU "${CAP}" "ApplicationDescription" "Browse the web with Breeze"
+  WriteRegStr HKCU "${CAP}" "ApplicationIcon" '"$INSTDIR\Breeze.exe",0'
+  WriteRegStr HKCU "${CAP}\StartMenu" "StartMenuInternet" "Breeze"
+  WriteRegStr HKCU "${CAP}\URLAssociations" "http" "BreezeURL"
+  WriteRegStr HKCU "${CAP}\URLAssociations" "https" "BreezeURL"
+  WriteRegStr HKCU "${CAP}\FileAssociations" ".htm" "BreezeHTML"
+  WriteRegStr HKCU "${CAP}\FileAssociations" ".html" "BreezeHTML"
+  WriteRegStr HKCU "Software\RegisteredApplications" "Breeze" "${CAP}"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$DESKTOP\Breeze.lnk" "$INSTDIR\Breeze.exe"
   CreateShortCut "$SMPROGRAMS\Breeze.lnk" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Breeze Browser"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.0"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.1"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'
@@ -76,6 +97,11 @@ Section "Uninstall"
     Delete "$INSTDIR\..\current.txt"
     Delete "$INSTDIR\..\last-check"
     Delete "$INSTDIR\..\update.lock"
+    DeleteRegValue HKCU "Software\RegisteredApplications" "Breeze"
+    DeleteRegKey HKCU "Software\Clients\StartMenuInternet\Breeze"
+    DeleteRegKey HKCU "Software\Classes\BreezeHTML"
+    DeleteRegKey HKCU "Software\Classes\BreezeURL"
+    System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
     DeleteRegKey HKCU "${UNKEY}"
   files:
   Delete "$INSTDIR\Breeze.exe"

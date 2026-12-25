@@ -26,6 +26,7 @@ pub const TOGGLE: i32 = 21;
 pub const REFRESH: i32 = 20;
 pub const RELEASE: i32 = 19;
 pub const ADDON: i32 = 40;
+pub const DEFAULT_BROWSER: i32 = 29;
 pub const LINK: i32 = 30;
 pub const TAB: i32 = 100;
 pub const LINKS: [(&str, &str); 4] = [
@@ -786,6 +787,7 @@ impl Browser {
                 add(ZOOM_OUT, "تصغير\tCtrl −")?;
                 add(RESET_ZOOM, "الحجم الأصلي\tCtrl+0")?;
             }
+            add(DEFAULT_BROWSER, "تعيين Breeze متصفحًا افتراضيًا…")?;
             add(BOOKMARKS, "المفضلة")?;
             add(HISTORY, "السجل\tCtrl+H")?;
             sep()?;

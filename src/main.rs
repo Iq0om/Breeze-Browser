@@ -44,6 +44,7 @@ thread_local! {
 }
 #[derive(Default)]
 struct Page {
+    local_html: RefCell<Option<String>>,
     video_key: std::cell::OnceCell<String>,
     exceptions: RefCell<Vec<String>>,
     script: RefCell<String>,
@@ -349,7 +350,7 @@ impl Browser {
         Ok(c)
     }
     unsafe fn visit(&self, url: &str) -> Fallible<()> {
-        if !guard::permitted(url) {
+        if !guard::permitted(url) && self.page().local_html.borrow().as_deref() != Some(url) {
             return Ok(());
         }
         self.editing.set(false);
@@ -758,6 +759,23 @@ impl Browser {
                         page.keep.set(!page.keep.get());
                         redraw(self.hwnd);
                     }
+                    DEFAULT_BROWSER => {
+                        let installed = std::env::var_os("LOCALAPPDATA").is_some_and(|dir| {
+                            PathBuf::from(dir)
+                                .join("Programs\\Breeze\\current.txt")
+                                .is_file()
+                        });
+                        if !installed {
+                            report(self.hwnd,"ثبّت Breeze باستخدام ملف التثبيت EXE أولًا لإظهاره ضمن التطبيقات الافتراضية.");
+                        } else {
+                            std::process::Command::new(
+                                PathBuf::from(std::env::var_os("SystemRoot").ok_or("Windows")?)
+                                    .join("explorer.exe"),
+                            )
+                            .arg("ms-settings:defaultapps?registeredAppUser=Breeze")
+                            .spawn()?;
+                        }
+                    }
                     MENU | SHIELD => self.menu(id)?,
                     HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
                         panel::hub(self, if id == EXTENSIONS { ALL_ADDONS } else { id })?
@@ -1007,8 +1025,16 @@ unsafe fn run() -> Fallible<()> {
     let _ = ShowWindow(hwnd, SW_SHOW);
     b.focus();
     SetTimer(Some(hwnd), 1, 5000, None);
-    if let Some(u) = std::env::args().nth(1).filter(|u| guard::permitted(u)) {
-        b.visit(&u)?;
+    if let Some(u) = std::env::args_os()
+        .nth(1)
+        .and_then(|s| s.into_string().ok())
+    {
+        if guard::permitted(&u) {
+            b.visit(&u)?;
+        } else if let Some(url) = guard::local_html(&u) {
+            b.page().local_html.replace(Some(url.clone()));
+            b.visit(&url)?;
+        }
     }
 
     let mut msg = MSG::default();
