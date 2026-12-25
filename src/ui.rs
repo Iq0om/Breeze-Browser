@@ -139,7 +139,7 @@ unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
         if icons {
             w!("Segoe MDL2 Assets")
         } else {
-            w!("Tahoma")
+            w!("Segoe UI")
         },
     )
 }
@@ -189,6 +189,62 @@ pub unsafe fn edit_color(dc: HDC) -> LRESULT {
 pub unsafe fn load_icon() -> HICON {
     let module = windows::Win32::System::LibraryLoader::GetModuleHandleW(None).unwrap_or_default();
     LoadIconW(Some(HINSTANCE(module.0)), PCWSTR(1 as _)).unwrap_or_default()
+}
+fn clock_text(hour: u16, minute: u16) -> (String, &'static str) {
+    let h = match hour % 12 {
+        0 => 12,
+        n => n,
+    };
+    (
+        format!("{h}:{minute:02}"),
+        if hour < 12 { "ص" } else { "م" },
+    )
+}
+fn riyadh_time() -> SYSTEMTIME {
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetSystemTimeAsFileTime(time: *mut FILETIME);
+    }
+    let mut utc = FILETIME::default();
+    unsafe { GetSystemTimeAsFileTime(&mut utc) };
+    saudi_time(utc)
+}
+fn saudi_time(utc: FILETIME) -> SYSTEMTIME {
+    // Riyadh observes UTC+03:00 year round. Shift the date and time together.
+    let ticks = ((u64::from(utc.dwHighDateTime) << 32) | u64::from(utc.dwLowDateTime))
+        + 3 * 3600 * 10_000_000;
+    let shifted = FILETIME {
+        dwHighDateTime: (ticks >> 32) as u32,
+        dwLowDateTime: ticks as u32,
+    };
+    let mut out = SYSTEMTIME::default();
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn FileTimeToSystemTime(time: *const FILETIME, out: *mut SYSTEMTIME) -> BOOL;
+    }
+    unsafe {
+        let _ = FileTimeToSystemTime(&shifted, &mut out);
+    }
+    out
+}
+#[test]
+fn saudi_clock() {
+    for (hour, minute, time, period) in [
+        (0, 0, "12:00", "ص"),
+        (9, 5, "9:05", "ص"),
+        (11, 59, "11:59", "ص"),
+        (12, 0, "12:00", "م"),
+        (13, 7, "1:07", "م"),
+        (23, 59, "11:59", "م"),
+    ] {
+        assert_eq!(clock_text(hour, minute), (time.to_owned(), period));
+    }
+    let ticks = 21u64 * 3600 * 10_000_000;
+    let t = saudi_time(FILETIME {
+        dwHighDateTime: (ticks >> 32) as u32,
+        dwLowDateTime: ticks as u32,
+    });
+    assert_eq!((t.wDay, t.wHour), (2, 0));
 }
 struct Canvas(HDC);
 impl Canvas {
@@ -536,22 +592,14 @@ impl Browser {
                             true,
                         );
                     }
-                    let mut local = windows::Win32::Foundation::SYSTEMTIME::default();
-                    #[link(name = "kernel32")]
-                    extern "system" {
-                        fn GetLocalTime(lp: *mut windows::Win32::Foundation::SYSTEMTIME);
-                    }
-                    GetLocalTime(&mut local);
+                    let local = riyadh_time();
+                    let (time, period) = clock_text(local.wHour, local.wMinute);
+                    let x = w - 212;
+                    let y = self.top() + if w < 645 { 90 } else { 15 };
+                    c.label(rect(x + 36, y, 146, 61), &time, 48, LIGHT, true, true);
+                    c.label(rect(x, y + 9, 36, 48), period, 24, 0x80ded7, true, true);
                     c.label(
-                        rect(w - 202, self.top() + 15, 180, 61),
-                        &format!("{:02}:{:02}", local.wHour, local.wMinute),
-                        50,
-                        LIGHT,
-                        false,
-                        true,
-                    );
-                    c.label(
-                        rect(w - 202, self.top() + 73, 180, 22),
+                        rect(x, y + 58, 182, 22),
                         &format!("{:02} / {:02} / {}", local.wDay, local.wMonth, local.wYear),
                         14,
                         0xc6c8df,

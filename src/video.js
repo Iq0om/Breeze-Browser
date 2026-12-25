@@ -34,7 +34,7 @@
     button.dir = 'rtl';
     button.textContent = '↓  تحميل الفيديو';
     button.title = 'Mister Download Manager';
-    button.style.cssText = 'padding:8px 16px;border-radius:18px;background:#62e5ca;color:#092624;border:1px solid #89f5df;font:600 14px Tahoma,"Segoe UI",sans-serif;cursor:pointer;box-shadow:0 2px 12px #0006';
+    button.style.cssText = 'padding:8px 16px;border-radius:18px;background:#62e5ca;color:#092624;border:1px solid #89f5df;font:600 14px "Segoe UI",Tahoma,sans-serif;cursor:pointer;box-shadow:0 2px 12px #0006';
     button.addEventListener('click', event => {
       if (!event.isTrusted || !current || current.mediaKeys || current.closest('.ad-showing,.ad-interrupting')) return;
       event.stopPropagation();
