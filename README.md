@@ -1,2 +1,48 @@
-# Breeze-Browser
-Breeze • A Windows browser built with Rust and WebView2. Arabic UI, tracker blocking and sleeping tabs.
+# Breeze Browser
+
+متصفح ويندوز بواجهة عربية داكنة، مبني بلغة Rust ويستخدم Microsoft Edge WebView2. إصدار تجريبي مستقل.
+
+**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.8.0/Breeze-Setup-0.8.0-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.8.0)
+
+## التثبيت
+
+1. استخدم Windows 10 أو 11 بمعمارية x64 مع [WebView2 Evergreen](https://developer.microsoft.com/microsoft-edge/webview2/).
+2. قارن بصمة الملف مع SHA256SUMS.txt في صفحة الإصدار. البرنامج والمثبّت غير موقّعين بشهادة ناشر.
+3. شغّل المثبّت لحسابك الحالي، أو فك ضغط الحزمة المحمولة وشغّل Breeze.exe مع إبقاء WebView2Loader.dll بجانبه.
+
+يُحفظ ملف المستخدم في `%LOCALAPPDATA%\Breeze` حتى مع النسخة المحمولة. إزالة التطبيق لا تحذف ملف المستخدم. لا تحتاج لتغيير المتصفح الافتراضي.
+
+## المزايا والخصوصية
+
+- بحث عبر DuckDuckGo وBrave Search وGoogle. الخيار الافتراضي DuckDuckGo.
+- حجب طلبات وإخفاء عناصر عبر adblock-rust وEasyList وEasyPrivacy. يتحقق المتصفح من تحديث القوائم تلقائيًا. قد تظهر إعلانات خصوصًا إذا تغيرت المواقع أو دُمج الإعلان في المحتوى.
+- تعليق التبويبات الخاملة. التوفير المكثّف اختياري وقد يؤدي لإعادة تحميل الصفحة وفقدان حالتها.
+- تصفح خاص وسجل قابل للبحث ومفضلة وقائمة قراءة. التصفح الخاص لا يوفر إخفاء الهوية على الشبكة.
+- دعم جزئي لإضافات Manifest V3 المتوافقة مع WebView2. راجع الصلاحيات قبل التثبيت. بعض وظائف كروم الأصلية غير متاحة.
+- تكامل اختياري مع [Mister Download Manager](https://misterdownloadmanager.com/) إذا كان مثبّتًا بشكل منفصل. قد تُرسل روابط التنزيل إلى التطبيق المحلي تلقائيًا. يمكنك إيقاف الالتقاط من قائمته. خيارات الفيديو تعتمد على أدوات MDM. نزّل فقط ما لديك حق تنزيله.
+
+| الاختصار | الوظيفة |
+| --- | --- |
+| Ctrl + L | شريط العنوان |
+| Ctrl + H | البحث في السجل |
+| Ctrl + Shift + N | تبويب خاص |
+| Ctrl + Shift + T | إعادة فتح تبويب عادي مغلق |
+| Ctrl + Shift + D | حفظ أو إزالة صفحة من قائمة القراءة |
+| Ctrl + Shift + A | التبويبات المفتوحة |
+| F11 | ملء الشاشة |
+
+## Build from source
+
+Use Windows x64 with [Rustup](https://rustup.rs/), w64devkit (GCC, windres, makensis), PowerShell 7, Node.js 22 and WebView2 Evergreen. Make sure w64devkit and Node are on PATH. In the repository root run
+
+```powershell
+rustup toolchain install stable-x86_64-pc-windows-gnu --component clippy,rustfmt
+$env:RUSTUP_TOOLCHAIN = "stable-x86_64-pc-windows-gnu"
+./package.ps1
+```
+
+Outputs are under dist. Tests use local fixtures. For issues please include Windows and WebView2 versions and steps to reproduce. Remove private URLs, personal details and session data.
+
+## Components
+
+Breeze is independent of Brave, Microsoft and MDM. See THIRD-PARTY.txt for notices. EasyList and EasyPrivacy are by [The EasyList authors](https://easylist.to/) under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). Breeze compiles them to an internal filter format. The adblock crate remains under MPL 2.0. No permission to relicense third-party components is implied.

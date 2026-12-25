@@ -1,0 +1,8 @@
+/dist/
+/target/
+/review/
+*.log
+*.exe
+*.dll
+*.zip
+.env
