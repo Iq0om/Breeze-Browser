@@ -139,7 +139,8 @@ pub fn extract(data: &[u8], folder: &std::path::Path) -> Fallible<()> {
     let mut remaining = 200 * 1024 * 1024u64;
     for i in 0..archive.len() {
         let entry = archive.by_index(i)?;
-        let name = entry.name().trim_end_matches('/');
+        let raw_name = entry.name()?;
+        let name = raw_name.trim_end_matches('/');
         if entry.is_symlink() || entry.enclosed_name().is_none() || !name.split('/').all(safe_part)
         {
             return Err("Invalid extension path".into());
@@ -283,6 +284,23 @@ pub unsafe fn poll(b: &Browser) -> Fallible<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn extension_archive() -> Fallible<()> {
+        use std::io::Write;
+        let dir = tempfile::tempdir()?;
+        let mut archive = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        archive.start_file(
+            "folder/manifest.json",
+            zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated),
+        )?;
+        archive.write_all(b"{}")?;
+        let data = archive.finish()?.into_inner();
+        extract(&data, dir.path())?;
+        assert_eq!(fs::read(dir.path().join("folder/manifest.json"))?, b"{}");
+        assert!(extract(&data, dir.path()).is_err());
+        Ok(())
+    }
     #[test]
     fn restrict_origin() {
         let id = "eimadpbcbfnmbkopoojfekhnkhdbieeh";

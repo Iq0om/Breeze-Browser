@@ -176,6 +176,28 @@ pub unsafe fn prepare(
     )?;
     Ok(rx.recv()?)
 }
+fn permission_origin(request: &str, top: &str) -> bool {
+    permitted(request)
+        && permitted(top)
+        && request.starts_with("https://")
+        && url::Url::parse(request)
+            .is_ok_and(|a| url::Url::parse(top).is_ok_and(|b| a.origin() == b.origin()))
+}
+#[test]
+fn origin_checks() {
+    assert!(permission_origin(
+        "https://example.org",
+        "https://example.org/path"
+    ));
+    for req in [
+        "https://other.org",
+        "https://example.org:8443",
+        "http://example.org",
+        "https://user@example.org",
+    ] {
+        assert!(!permission_origin(req, "https://example.org"));
+    }
+}
 pub unsafe fn secure(
     view: &ICoreWebView2,
     env: ICoreWebView2Environment,
@@ -218,18 +240,17 @@ pub unsafe fn secure(
         )?;
     let requester = tab.clone();
     view.add_PermissionRequested(
-        &PermissionRequestedEventHandler::create(Box::new(move |_, a| {
+        &PermissionRequestedEventHandler::create(Box::new(move |sender, a| {
             if let Some(a) = a {
                 let mut user = BOOL::default();
                 a.IsUserInitiated(&mut user)?;
                 let mut uri = PWSTR::null();
                 a.Uri(&mut uri)?;
                 let origin = take_pwstr(uri);
-                if !requester.active.get()
-                    || !user.as_bool()
-                    || !origin.starts_with("https://")
-                    || !permitted(&origin)
-                {
+                let mut top = PWSTR::null();
+                let allowed = sender.is_some_and(|v| v.Source(&mut top).is_ok())
+                    && permission_origin(&origin, &take_pwstr(top));
+                if !requester.active.get() || !user.as_bool() || !allowed {
                     a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
                 }
                 a.cast::<ICoreWebView2PermissionRequestedEventArgs3>()?

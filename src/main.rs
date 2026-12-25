@@ -6,6 +6,7 @@ mod fullscreen;
 mod guard;
 mod hub;
 mod marks;
+mod vault;
 use marks::*;
 mod store;
 use fullscreen::*;
@@ -749,15 +750,8 @@ impl Browser {
             Action::AddonMenu(i) => toolbar::click(self, i, true)?,
             Action::Download => store::poll(self)?,
             Action::Record(url) => {
-                let mut address = url::Url::parse(&url)?;
-                address.set_fragment(None);
-                address.set_query(None);
-                let url = address.to_string();
-                let mut list = self.history.borrow_mut();
-                list.retain(|u| *u != url);
-                list.insert(0, url);
-                list.truncate(150);
-                fs::write(self.folder.join("history.txt"), list.join("\n"))?;
+                self.history
+                    .replace(vault::history(&self.folder, vault::Change::Record(&url))?);
             }
             Action::Visit => {
                 let mut buf = vec![0; GetWindowTextLengthW(self.edit) as usize + 1];
@@ -871,7 +865,7 @@ impl Browser {
                         panel::hub(self, if id == EXTENSIONS { ALL_ADDONS } else { id })?
                     }
                     CLEAR => {
-                        fs::write(self.folder.join("history.txt"), "")?;
+                        vault::history(&self.folder, vault::Change::Clear)?;
                         self.history.borrow_mut().clear();
                         self.closed.borrow_mut().clear();
                         redraw(self.hwnd);
@@ -1083,7 +1077,11 @@ fn main() {
             }
         }
     }
-    let restored = std::env::var("BREEZE_RESTART_TABS").ok();
+    let restored = match std::env::var("BREEZE_PROTECTED_TABS") {
+        Ok(data) => vault::open_tabs(&data).ok(),
+        Err(_) => std::env::var("BREEZE_RESTART_TABS").ok(), // Upgrade from 0.9.6
+    };
+    std::env::remove_var("BREEZE_PROTECTED_TABS");
     std::env::remove_var("BREEZE_RESTART_TABS");
     upgrade::start();
     unsafe {
@@ -1137,6 +1135,10 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
     theme::load(&folder);
     let edit = create_edit(hwnd)?;
     let b = browser_state(folder, hwnd, edit);
+    match vault::history(&b.folder,vault::Change::Load){
+        Ok(list)=>{b.history.replace(list);},
+        Err(_)=>report(hwnd,"تعذّر فتح سجل Breeze المشفّر أو ترحيل السجل القديم. قد تبقى نسخة نصية قديمة. أغلق نوافذ Breeze الأخرى وأعد المحاولة."),
+    }
     APP.with(|a| a.replace(Some(b.clone())));
     if let Some((index, urls)) =
         restored.and_then(|s| serde_json::from_str::<(usize, Vec<String>)>(&s).ok())
@@ -1252,7 +1254,7 @@ fn browser_state(folder: PathBuf, hwnd: HWND, edit: HWND) -> Rc<Browser> {
         closed: Default::default(),
         marks: Marks::load(&folder),
         stars: RefCell::new(load(folder.join("stars.txt"))),
-        history: RefCell::new(load(folder.join("history.txt"))),
+        history: RefCell::default(),
         eco: Cell::new(folder.join("memory-saver").exists()),
         folder,
         editing: Cell::new(false),

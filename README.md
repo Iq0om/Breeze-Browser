@@ -2,7 +2,13 @@
 
 متصفح ويندوز بواجهة عربية، مبني بلغة Rust ويستخدم Microsoft Edge WebView2. إصدار تجريبي مستقل.
 
-**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.9.6/Breeze-Setup-0.9.6-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.9.6)
+**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.9.7/Breeze-Setup-0.9.7-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.9.7)
+
+## حماية بيانات Breeze في 0.9.7
+
+يشفّر Breeze سجلّه المحلي باستخدام Windows DPAPI لحساب ويندوز الحالي. أغلق النسخ القديمة قبل فتح التحديث. عند الترحيل يقرأ السجل القديم ويختبر فك تشفير الملف الجديد قبل إزالة الملف النصي. إذا ظهر تنبيه تعذّر الترحيل فقد تبقى النسخة القديمة. حذف الملف لا يمحو النسخ الاحتياطية.
+
+تُحمى روابط الاستعادة عند إعادة التشغيل من 0.9.7 إلى إصدار لاحق. لا يستعيد Breeze التبويبات الخاصة. يدير WebView2 ملفات الارتباط وبيانات المواقع بشكل مستقل. مسح قائمة Breeze لا يسجّل خروجك من المواقع. لا يشمل هذا التشفير المفضلة وقائمة القراءة، ولا يحمي من برنامج يعمل بصلاحيات حسابك.
 
 ## المظهر
 
@@ -26,7 +32,7 @@
 
 ## التحديث التلقائي
 
-ثبّت 0.9.6 مرة واحدة للانتقال من 0.8.x. تتحقق النسخة المثبتة من آخر إصدار مستقر على GitHub عند التشغيل وكل ست ساعات أثناء الاستخدام. تتحقق من توقيع خاص بتحديثات Breeze ثم تثبت الإصدار لحسابك في الخلفية. افتح المتصفح من الاختصار المحدّث لتشغيله. النسخة المحمولة لا تتحدث تلقائيًا. توقيع التحديث مستقل عن شهادة ناشر ويندوز.
+ثبّت 0.9.7 مرة واحدة للانتقال من 0.8.x. تتحقق النسخة المثبتة من آخر إصدار مستقر على GitHub عند التشغيل وكل ست ساعات أثناء الاستخدام. تتحقق من توقيع خاص بتحديثات Breeze ثم تثبت الإصدار لحسابك في الخلفية. افتح المتصفح من الاختصار المحدّث لتشغيله. النسخة المحمولة لا تتحدث تلقائيًا. توقيع التحديث مستقل عن شهادة ناشر ويندوز.
 
 Release maintainers must run ./sign-update.ps1 after packaging and upload the matching .exe.sig alongside the installer before publishing a stable vMAJOR.MINOR.PATCH release. The signing key stays in the original Windows user CNG store. Keep access to this machine and account. Losing the key requires manual migration.
 

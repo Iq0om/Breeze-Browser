@@ -14,6 +14,10 @@ pub fn make(b: &Browser, mode: i32) -> Fallible<Data> {
                 .replace("__STATE__", &upgrade::state()),
         });
     }
+    if mode == HISTORY {
+        b.history
+            .replace(vault::history(&b.folder, vault::Change::Load)?);
+    }
     let mut keys = Vec::new();
     let mut rows = Vec::new();
     if mode == ALL_ADDONS {
@@ -117,20 +121,13 @@ pub unsafe fn dispatch(b: &Browser, mode: i32, cmd: String, key: String) -> Fall
         }
         "open" if guard::permitted(&key) => b.open(false, &key)?,
         "remove" if mode == HISTORY || mode == BOOKMARKS => {
-            let (list, file) = if mode == HISTORY {
-                (&b.history, "history.txt")
-            } else {
-                (&b.stars, "stars.txt")
-            };
-            let mut next = list.borrow().clone();
-            next.retain(|s| *s != key);
             if mode == BOOKMARKS {
+                let mut next = b.stars.borrow().clone();
+                next.retain(|s| *s != key);
                 b.store_marks(next)?;
             } else {
-                fs::write(b.folder.join(file), next.join("\n"))?;
-                list.replace(next);
-            }
-            if mode == HISTORY {
+                b.history
+                    .replace(vault::history(&b.folder, vault::Change::Remove(&key))?);
                 b.closed.borrow_mut().retain(|s| *s != key);
             }
             redraw(b.hwnd);

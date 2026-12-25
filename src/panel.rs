@@ -241,6 +241,17 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
             })),
             &mut token,
         )?;
+    v.add_PermissionRequested(
+        &PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            if let Some(a) = args {
+                a.SetState(COREWEBVIEW2_PERMISSION_STATE_DENY)?;
+                a.cast::<ICoreWebView2PermissionRequestedEventArgs3>()?
+                    .SetSavesInProfile(false)?;
+            }
+            Ok(())
+        })),
+        &mut token,
+    )?;
     v.add_NavigationStarting(
         &NavigationStartingEventHandler::create(Box::new(move |_, a| {
             if let Some(a) = a {

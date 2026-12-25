@@ -232,12 +232,12 @@ pub unsafe fn restart(b: &super::Browser) -> Fallible<()> {
             urls.push(url.clone());
         }
     }
-    let data = serde_json::to_string(&(selected, urls))?;
+    let data = vault::seal_tabs(&serde_json::to_string(&(selected, urls))?)?;
     if data.encode_utf16().count() > 32000 {
         return Err("روابط التبويبات طويلة جدًا. أغلق بعض التبويبات ثم أعد المحاولة.".into());
     }
     let mut child = Command::new(root.join(v).join("Breeze.exe"))
-        .env("BREEZE_RESTART_TABS", data)
+        .env("BREEZE_PROTECTED_TABS", data)
         .spawn()?;
     if child.try_wait()?.is_some() {
         return Err("تعذر تشغيل النسخة الجديدة".into());

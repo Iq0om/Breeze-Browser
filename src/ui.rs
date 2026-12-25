@@ -122,11 +122,6 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
     })
 }
 unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
-    static VARIABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    let variable = *VARIABLE.get_or_init(|| {
-        std::env::var_os("WINDIR")
-            .is_some_and(|v| PathBuf::from(v).join("Fonts\\SegUIVar.ttf").is_file())
-    });
     CreateFontW(
         -size,
         0,
@@ -143,10 +138,8 @@ unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
         0,
         if icons {
             w!("Segoe MDL2 Assets")
-        } else if variable && size >= 24 {
-            w!("Segoe UI Variable Display")
         } else {
-            w!("Segoe UI")
+            w!("Tahoma")
         },
     )
 }
