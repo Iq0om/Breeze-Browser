@@ -191,7 +191,7 @@ pub unsafe fn secure(
         .cast::<ICoreWebView2Settings8>()?
         .SetIsReputationCheckingRequired(true)?;
     let profile = view.cast::<ICoreWebView2_13>()?.Profile()?;
-    profile.SetPreferredColorScheme(COREWEBVIEW2_PREFERRED_COLOR_SCHEME_DARK)?;
+
     profile
         .cast::<ICoreWebView2Profile3>()?
         .SetPreferredTrackingPreventionLevel(COREWEBVIEW2_TRACKING_PREVENTION_LEVEL_STRICT)?;

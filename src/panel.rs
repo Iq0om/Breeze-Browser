@@ -181,6 +181,8 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
         window: hwnd,
         controller: c.clone(),
     };
+    ui::caption(hwnd);
+    theme::apply_view(&c)?;
     let v = c.CoreWebView2()?;
     let settings = v.Settings()?;
     settings.SetAreHostObjectsAllowed(false)?;
@@ -344,4 +346,16 @@ unsafe fn show(b: &Browser, name: &str, address: &str, hub: Option<hub::Data>) -
     let _ = ShowWindow(hwnd, SW_SHOW);
     let _ = c.MoveFocus(COREWEBVIEW2_MOVE_FOCUS_REASON_PROGRAMMATIC);
     Ok(())
+}
+
+pub unsafe fn refresh_theme() {
+    let active = CURRENT.with(|s| {
+        s.borrow()
+            .as_ref()
+            .map(|p| (p.window, p.controller.clone()))
+    });
+    if let Some((hwnd, c)) = active {
+        ui::caption(hwnd);
+        let _ = theme::apply_view(&c);
+    }
 }

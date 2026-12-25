@@ -13,6 +13,7 @@ mod library;
 mod mdm;
 mod panel;
 mod routing;
+mod theme;
 use library::*;
 mod quality;
 mod toolbar;
@@ -120,6 +121,7 @@ enum Action {
     Done(bool),
     Handoff(mdm::Handoff),
     MarkMenu(usize),
+    RefreshAppearance,
     AddonMenu(usize),
     Click(i32),
     Open(String, bool),
@@ -259,13 +261,7 @@ impl Browser {
             controller: Some(c.clone()),
         };
         c.SetIsVisible(false)?;
-        c.cast::<ICoreWebView2Controller2>()?
-            .SetDefaultBackgroundColor(COREWEBVIEW2_COLOR {
-                A: 255,
-                R: 17,
-                G: 20,
-                B: 27,
-            })?;
+        theme::apply_view(&c)?;
         let view = c.CoreWebView2()?;
         if !page.private {
             mdm::watch(&view, hwnd)?;
@@ -697,6 +693,7 @@ impl Browser {
                     report(self.hwnd, "أدخل عنوان HTTP أو HTTPS صالحًا أو عبارة بحث.");
                 }
             }
+            Action::RefreshAppearance => theme::refresh(self, None)?,
             Action::MarkMenu(i) => self.mark_action(i, true)?,
             Action::Click(id) => {
                 let len = self.tabs.borrow().len();
@@ -787,6 +784,7 @@ impl Browser {
                             .spawn()?;
                         }
                     }
+                    theme::DAY | theme::DARK | theme::SYSTEM => theme::refresh(self, Some(id))?,
                     MENU => ui::flyout(self)?,
                     EXTRA | SHIELD => self.menu(id)?,
                     ABOUT | HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
@@ -873,7 +871,11 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     if let Some(b) = app() {
         if b.hwnd == hwnd {
             match msg {
-                WM_ACTIVATEAPP if wp.0 != 0 => b.reload_marks(),
+                WM_ACTIVATEAPP if wp.0 != 0 => {
+                    b.reload_marks();
+                    queue(hwnd, Action::RefreshAppearance);
+                }
+                WM_SETTINGCHANGE | WM_THEMECHANGED => queue(hwnd, Action::RefreshAppearance),
                 WM_PAINT => {
                     b.paint();
                     return LRESULT(0);
@@ -1037,10 +1039,11 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
         None,
         None,
     )?;
-    let edit = create_edit(hwnd)?;
     let folder =
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("Breeze");
     fs::create_dir_all(&folder)?;
+    theme::load(&folder);
+    let edit = create_edit(hwnd)?;
     let b = browser_state(folder, hwnd, edit);
     APP.with(|a| a.replace(Some(b.clone())));
     if let Some((index, urls)) =

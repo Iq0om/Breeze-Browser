@@ -46,7 +46,46 @@ const MINT: u32 = 0xff8455;
 const VIOLET: u32 = 0xc1a0ff;
 const HOVER: u32 = 0x413e53;
 
+fn mapped(rgb: u32) -> u32 {
+    if !theme::light() {
+        return rgb;
+    }
+    match rgb {
+        BG => 0xe6ebf3,
+        SURFACE => 0xf5f7fb,
+        INPUT => 0xffffff,
+        LIGHT => 0x14233b,
+        MUTED => 0x495975,
+        MINT => 0xb44117,
+        VIOLET => 0x6639b8,
+        HOVER => 0xdce5f2,
+        0x1d1e24 => 0xffffff,
+        0x393b44 => 0xd9e0eb,
+        0x1f2131 => 0xffffff,
+        0x54506a => 0xb1bfd4,
+        0x49312e => 0xffe6d8,
+        0x643c32 => 0xffd7c2,
+        0xffba66 | 0xffcf71 => 0x915300,
+        0x354654 | 0x254346 => 0xffe8de,
+        0xff976b => 0xb33d15,
+        0x80ded7 => 0x00615d,
+        0xc7b6ff => 0x5730a0,
+        0x82b4ff => 0x2051a4,
+        0xff858c => 0xb81636,
+        0xd4c8ff => 0x5730a0,
+        0xe0e0f4 | 0xc6c8df => 0x30405a,
+        0x635e85 | 0xb9b5d7 => 0xffffff,
+        0xffbea2 => 0x95351a,
+        0x5c4670 => 0xc8c7dd,
+        0x393456 => 0xb9bdd6,
+        0x282942 => 0xaeb7d3,
+        0x161b30 => 0xa1b2d0,
+        0x101425 => 0x93a9cb,
+        _ => rgb,
+    }
+}
 fn color(rgb: u32) -> COLORREF {
+    let rgb = mapped(rgb);
     COLORREF((rgb >> 16) | ((rgb & 255) << 16) | (rgb & 0xff00))
 }
 fn rect(x: i32, y: i32, w: i32, h: i32) -> RECT {
@@ -79,9 +118,9 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
         },
     )
 }
-pub unsafe fn create_edit(hwnd: HWND) -> Result<HWND> {
+pub unsafe fn caption(hwnd: HWND) {
     use windows::Win32::Graphics::Dwm::*;
-    let enabled = 1i32;
+    let enabled = i32::from(!theme::light());
     let _ = DwmSetWindowAttribute(
         hwnd,
         DWMWA_USE_IMMERSIVE_DARK_MODE,
@@ -90,6 +129,9 @@ pub unsafe fn create_edit(hwnd: HWND) -> Result<HWND> {
     );
     let caption = color(BG);
     let _ = DwmSetWindowAttribute(hwnd, DWMWA_CAPTION_COLOR, &caption as *const _ as _, 4);
+}
+pub unsafe fn create_edit(hwnd: HWND) -> Result<HWND> {
+    caption(hwnd);
     let edit = CreateWindowExW(
         Default::default(),
         w!("EDIT"),
@@ -367,7 +409,13 @@ impl Browser {
                     }
                     result
                 };
-                let sky = if p.private {
+                let sky = if theme::light() {
+                    if p.private {
+                        [0xeae2ff, 0xdedbff, 0xffebe6]
+                    } else {
+                        [0xcce6fc, 0xebf4ff, 0xffdfc7]
+                    }
+                } else if p.private {
                     [0x100e25, 0x302555, 0x965c9a]
                 } else {
                     [0x0d152e, 0x34305c, 0xc27179]
@@ -491,7 +539,11 @@ impl Browser {
                     } else if self.eco.get() {
                         "توفير الذاكرة المكثّف مفعّل"
                     } else {
-                        "BREEZE     /     DUSK"
+                        if theme::light() {
+                            "BREEZE     /     DAWN"
+                        } else {
+                            "BREEZE     /     DUSK"
+                        }
                     },
                     13,
                     MUTED,
@@ -993,6 +1045,7 @@ fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
         a.push((ENGINE, "\u{e713}", "محرك البحث", "‹"))
     }
     a.extend([
+        (theme::SYSTEM, "\u{e790}", "المظهر", ""),
         (DEFAULT_BROWSER, "\u{e774}", "تعيين كمتصفح افتراضي", ""),
         (ABOUT, "\u{e946}", "حول Breeze", ""),
         (DIV, "", "", ""),
@@ -1018,7 +1071,29 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
     let mut items = vec![];
     let mut y = 6;
     for (i, icon, label, key) in rows {
-        if i == RESET_ZOOM {
+        if i == theme::SYSTEM {
+            for (id, x, w, t) in [
+                (theme::DAY, 8, 51, "فاتح"),
+                (theme::DARK, 61, 54, "داكن"),
+                (theme::SYSTEM, 117, 86, "حسب النظام"),
+            ] {
+                items.push(Entry {
+                    i: id,
+                    r: rect(x, y + 1, w, row - 2),
+                    icon: "",
+                    label: "",
+                    key: t.into(),
+                });
+            }
+            items.push(Entry {
+                i: DIV,
+                r: rect(205, y, 114, row),
+                icon,
+                label,
+                key: String::new(),
+            });
+            y += row;
+        } else if i == RESET_ZOOM {
             let mut z = 1.;
             if let Some(c) = b.controller() {
                 let _ = c.ZoomFactor(&mut z);
@@ -1130,6 +1205,29 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         continue;
                     }
                     let hot = f.selected == Some(idx);
+                    if matches!(e.i, theme::SYSTEM | theme::DARK | theme::DAY) {
+                        let chosen = theme::selected() == e.i;
+                        c.panel(
+                            r,
+                            if chosen {
+                                MINT
+                            } else if hot {
+                                HOVER
+                            } else {
+                                SURFACE
+                            },
+                            7,
+                        );
+                        c.label(
+                            r,
+                            &e.key,
+                            14,
+                            if chosen { INPUT } else { LIGHT },
+                            true,
+                            true,
+                        );
+                        continue;
+                    }
                     if hot {
                         c.panel(r, HOVER, 6)
                     }
@@ -1276,6 +1374,13 @@ fn bar_and_menu() -> Fallible<()> {
         );
         assert!(rows(&b).iter().any(|r| r.0 == BAR));
         assert!(rows(&b).iter().any(|r| r.0 == ABOUT));
+        assert!(rows(&b).iter().any(|r| r.0 == theme::SYSTEM));
+        for choice in [theme::DAY, theme::DARK, theme::SYSTEM] {
+            b.handle(Action::Click(choice))?;
+            assert_eq!(theme::selected(), choice);
+            assert_eq!(mapped(BG) == BG, !theme::light());
+            assert_eq!(mapped(LIGHT) == LIGHT, !theme::light());
+        }
         b.handle(Action::Click(BAR))?;
         assert_eq!(b.top(), 92);
         assert!(Marks::load(dir.path()).hidden.get());
