@@ -1,0 +1,33 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';style-src 'unsafe-inline';script-src 'unsafe-inline';base-uri 'none';form-action 'none'">
+<title>Breeze</title><style>
+*{box-sizing:border-box}body{margin:0;background:#16171f;color:#f6f6ff;font:15px "Segoe UI",sans-serif;color-scheme:dark}main{max-width:920px;margin:auto;padding:0 30px 24px}header{position:sticky;top:0;background:#16171ff7;padding:20px 0 14px;z-index:2}
+nav,.line,.search,article,.tools{display:flex;align-items:center;gap:10px}nav{border-bottom:1px solid #343542;gap:20px}a{text-decoration:none;color:inherit;cursor:pointer}nav a{padding:12px 0;color:#b3b4c5;font-weight:600;border-bottom:2px solid transparent}nav a.selected{border-color:#ff905a;color:#fff}b.logo{margin-right:auto;letter-spacing:1px;font-size:19px;color:#ffa076}h1{font-size:27px;letter-spacing:-.5px;margin:18px 0}small,.sub{color:#afb1c5;font-size:13px}small{background:#2b2d39;padding:3px 10px;border-radius:12px}
+.tools{flex-wrap:wrap}.search{flex:1;padding:10px 15px;background:#232531;border:1px solid #3a3b4b;border-radius:13px}.search:focus-within{border-color:#b296ff}input{font:inherit;color:white;background:none;border:none;outline:none;width:100%}
+.action{padding:10px 14px;background:#333546;border-radius:11px;font-weight:600;font-size:14px}.action:hover{background:#494a62}.primary{background:#684ad5}.primary:hover{background:#8060f0}.danger{color:#ffafa4;background:#33252b}
+article{margin:7px 0;padding:13px 15px;background:#22232f;border:1px solid #30313e;border-radius:15px}article:hover{border-color:#5b5976}i{font-style:normal;display:grid;place-items:center;border-radius:13px;width:42px;height:42px;flex:none;font-weight:700;font-size:20px;background:#363452;color:#c8b7ff}article:nth-child(3n) i{background:#233f42;color:#7de0be}article:nth-child(3n+1) i{background:#472f2b;color:#ffac88}
+.item{min-width:0;flex:1;font-weight:600}.item span{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-align:right}.item .sub{font-weight:400;margin-top:4px}.remove{padding:7px 12px;font-size:18px;color:#b4b3c6;border-radius:9px}.remove:hover{background:#472c35;color:#ffac9e}#empty{text-align:center;margin:70px 0;color:#a7a9bf}[hidden]{display:none!important}a:focus-visible{outline:2px solid #bcabff}
+</style><main><header><nav id="nav"></nav><div class="line"><h1 id="heading"></h1><small id="count"></small></div><div class="tools"><label class="search"><svg width="19" height="19" viewBox="0 0 24 24" stroke="#bbbcd1" fill="none" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="M15 15L22 22"/></svg><input id="filter" type="search" autofocus autocomplete="off"></label><div id="actions" class="line"></div></div></header><section id="rows"></section><div id="empty">لا توجد عناصر لعرضها</div></main>
+<script>
+const [mode,list]=__DATA__;
+const $=id=>document.getElementById(id), ext=mode==='apps';
+function el(parent,tag,text,cls,action){
+ const a=document.createElement(tag);a.textContent=text;a.className=cls||'';if(action)a.href='https://hub.invalid/'+action;parent.append(a);return a;
+}
+const titles={history:'سجل التصفح',apps:'الإضافات',stars:'المفضلة'};
+for(const id of Object.keys(titles))el($('nav'),'a',titles[id],id===mode?'selected':'',id);
+el($('nav'),'b','Breeze','logo');$('heading').textContent=titles[mode];
+$('filter').placeholder=ext?'ابحث باسم الإضافة':'ابحث باسم الموقع أو الرابط';
+if(ext){el($('actions'),'a','＋  المتجر','action primary','store');el($('actions'),'a','إدارة وتثبيت','action','manage')}
+else if(mode==='history'&&list.length)el($('actions'),'a','مسح السجل','action danger','clear');
+const entries=list.map(([name,desc],i)=>{
+ const row=el($('rows'),'article',''),icon=el(row,'i',name.replace(/^www\./,'').slice(0,1).toUpperCase());
+ const body=el(row,'a','','item','open/'+i);
+ el(body,'span',name).dir='auto';el(body,'span',desc,'sub').dir=ext?'auto':'ltr';
+ if(ext){el(row,'a','فتح','action','open/'+i);el(row,'a','خيارات','action','options/'+i)}
+ else {const rem=el(row,'a','×','remove','remove/'+i);rem.title='إزالة هذا الرابط';rem.setAttribute('aria-label',rem.title)}
+ return row;
+});
+function search(){const q=$('filter').value.trim().toLowerCase();let n=0;entries.forEach((r,i)=>{r.hidden=!list[i].join(' ').toLowerCase().includes(q);if(!r.hidden)n++});$('count').textContent=n;$('empty').hidden=n>0}
+$('filter').oninput=search;search();$('filter').focus();
+</script></html>
