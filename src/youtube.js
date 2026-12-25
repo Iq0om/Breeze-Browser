@@ -39,7 +39,7 @@
     return obj;
   }});
   const isPlayer = url => {
-    if (!url) return false;
+    if (typeof url!=="string" || !url.includes("/youtubei/v1/")) return false;
     try {
       const u = new URL(url);
       return (u.origin === location.origin || u.hostname === 'youtubei.googleapis.com') &&
@@ -57,7 +57,7 @@
       if (!container || typeof container !== 'object') continue;
       clean(container);
       if (typeof container.playerResponse === 'string') container.playerResponse = sanitize(container.playerResponse);
-      else if (container.playerResponse) clean(container.playerResponse);
+      else if (container !== data && container !== data.response && container.playerResponse) clean(container.playerResponse);
       if (container.playbackTracking) clean(container.playbackTracking);
     }
     for (const path of [data?.player?.args, data?.args, data?.playerConfig?.args]) {
@@ -67,9 +67,7 @@
         else clean(path[name]);
       }
     }
-    if (data?.response?.playerResponse) clean(data.response.playerResponse);
-    if (data?.player) clean(data.player);
-    return clean(data);
+    return data;
   }
   for (const method of ['json','text']) {
     Response.prototype[method] = new Proxy(Response.prototype[method], {

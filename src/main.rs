@@ -98,6 +98,9 @@ struct Browser {
     extensions_ready: Cell<bool>,
     hwnd: HWND,
     edit: HWND,
+    spare: RefCell<Option<mpsc::Receiver<Option<Tab>>>>,
+    warming: RefCell<Option<mpsc::Receiver<Option<ICoreWebView2Environment>>>>,
+    last_input: Cell<Option<Instant>>,
     runtime: RefCell<Option<Runtime>>,
     blank_since: Cell<Option<Instant>>,
     tabs: RefCell<Vec<Tab>>,
@@ -219,10 +222,10 @@ impl Browser {
     fn controller(&self) -> Option<ICoreWebView2Controller> {
         self.tabs.borrow()[self.index.get()].controller.clone()
     }
-    unsafe fn runtime(&self) -> Fallible<Runtime> {
-        self.blank_since.set(None);
-        if let Some(runtime) = self.runtime.borrow().as_ref() {
-            return Ok(runtime.clone());
+    // Prepare a hidden blank view locally. Never navigate to partially typed input.
+    unsafe fn prepare_environment(&self, warm: bool) -> Fallible<()> {
+        if self.runtime.borrow().is_some() || self.warming.borrow().is_some() {
+            return Ok(());
         }
         let folder = &self.folder;
         let path = HSTRING::from(folder.join("Profile").as_os_str());
@@ -230,19 +233,64 @@ impl Browser {
         let options = CoreWebView2EnvironmentOptions::default();
         options.set_are_browser_extensions_enabled(true);
         let options: ICoreWebView2EnvironmentOptions = options.into();
-        CreateCoreWebView2EnvironmentCompletedHandler::wait_for_async_operation(
-            Box::new(move |h| {
-                CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &path, &options, &h)
-                    .map_err(webview2_com::Error::WindowsError)
-            }),
-            Box::new(move |status, e| {
-                status?;
-                let _ = tx.send(e);
+        let hwnd = self.hwnd;
+        let (sender, spare) = mpsc::channel();
+        let done =
+            CreateCoreWebView2EnvironmentCompletedHandler::create(Box::new(move |status, env| {
+                if warm {
+                    let pending = sender.clone();
+                    let callback = CreateCoreWebView2ControllerCompletedHandler::create(Box::new(
+                        move |ok, ctrl| {
+                            let tab = ctrl
+                                .map(|c| Tab {
+                                    page: Rc::new(Page::default()),
+                                    controller: Some(c),
+                                })
+                                .filter(|t| {
+                                    ok.is_ok()
+                                        && t.controller
+                                            .as_ref()
+                                            .is_some_and(|c| c.SetIsVisible(false).is_ok())
+                                });
+                            let _ = pending.send(tab);
+                            Ok(())
+                        },
+                    ));
+                    if status.is_err()
+                        || !env.as_ref().is_some_and(|e| {
+                            e.CreateCoreWebView2Controller(hwnd, &callback).is_ok()
+                        })
+                    {
+                        let _ = sender.send(None);
+                    }
+                }
+                let _ = tx.send(if status.is_ok() { env } else { None });
                 Ok(())
-            }),
-        )?;
-        let env = rx.recv()?.ok_or("WebView2 unavailable")?;
-
+            }));
+        CreateCoreWebView2EnvironmentWithOptions(PCWSTR::null(), &path, &options, &done)?;
+        self.spare.replace(warm.then_some(spare));
+        self.warming.replace(Some(rx));
+        Ok(())
+    }
+    unsafe fn runtime(&self) -> Fallible<Runtime> {
+        self.blank_since.set(None);
+        if let Some(runtime) = self.runtime.borrow().as_ref() {
+            return Ok(runtime.clone());
+        }
+        let prepared = self.warming.borrow().is_some();
+        self.prepare_environment(false)?;
+        let take_env = || -> Fallible<Option<ICoreWebView2Environment>> {
+            let rx = self.warming.take().ok_or("missing WebView2 environment")?;
+            Ok(webview2_com::wait_with_pump(rx)?)
+        };
+        let env = match take_env()? {
+            Some(v) => v,
+            None if prepared => {
+                self.prepare_environment(false)?;
+                take_env()?.ok_or("WebView2 unavailable")?
+            }
+            None => return Err("WebView2 unavailable".into()),
+        };
         let runtime = (env, Rc::new(updates::Manager::new()));
         self.runtime.replace(Some(runtime.clone()));
         runtime.1.poll(&self.folder, false);
@@ -255,7 +303,16 @@ impl Browser {
         let page = self.page();
         let hwnd = self.hwnd;
         let (env, rules) = self.runtime()?;
-        let c = create_controller(&env, hwnd, page.private)?;
+        let spare = self
+            .spare
+            .take()
+            .filter(|_| !page.private)
+            .and_then(|rx| webview2_com::wait_with_pump(rx).ok().flatten())
+            .and_then(|mut t| t.controller.take());
+        let c = match spare {
+            Some(c) => c,
+            None => create_controller(&env, hwnd, page.private)?,
+        };
         let mut holder = Tab {
             page: page.clone(),
             controller: Some(c.clone()),
@@ -388,7 +445,7 @@ impl Browser {
             old.idle.set(Some(Instant::now()));
             if let Some(c) = self.controller() {
                 c.SetIsVisible(false)?;
-                memory_hint(&c, true);
+                // Keep buffers warm for rapid tab switching. Trim after suspension instead.
             }
         }
         self.index.set(index);
@@ -439,6 +496,15 @@ impl Browser {
         Ok(())
     }
     fn trim_runtime(&self) {
+        if self
+            .last_input
+            .get()
+            .is_some_and(|t| t.elapsed() >= Duration::from_secs(20))
+        {
+            self.warming.take();
+            self.spare.take();
+            self.last_input.set(None);
+        }
         if panel::visible()
             || self.tabs.borrow().iter().any(|t| t.controller.is_some())
             || store::busy()
@@ -533,6 +599,7 @@ impl Browser {
             let hwnd = self.hwnd;
             p.suspending.set(true);
             let check = p.clone();
+            let background_controller = c.clone();
             let suspend = move |safe: bool| -> Result<()> {
                 if (p.active.get() && !IsIconic(hwnd).as_bool())
                     || p.idle.get() != background_since
@@ -551,6 +618,9 @@ impl Browser {
                                 && success
                                 && (!p.active.get() || IsIconic(hwnd).as_bool()),
                         );
+                        if p.sleeping.get() {
+                            memory_hint(&background_controller, true);
+                        }
                         p.releasable
                             .set(safe && p.sleeping.get() && p.idle.get() == background_since);
                         redraw(hwnd);
@@ -561,16 +631,26 @@ impl Browser {
                 }
                 Ok(())
             };
-            if can_release {
-                let done = ExecuteScriptCompletedHandler::create(Box::new(move |status, value| {
-                    suspend(status.is_ok() && value == "true")
-                }));
-                let script = HSTRING::from(include_str!("idle.js"));
-                if view.ExecuteScript(&script, &done).is_err() {
-                    check.suspending.set(false);
+            let probe = check.clone();
+            let done = ExecuteScriptCompletedHandler::create(Box::new(move |status, value| {
+                if status.is_ok() && matches!(value.as_str(), "true" | "false") {
+                    return suspend(can_release && value == "true");
                 }
+                probe.suspending.set(false);
+                if probe.idle.get() == background_since && background_since.is_some() {
+                    probe.idle.set(Some(Instant::now()));
+                }
+                Ok(())
+            }));
+            // Silent video and live streams can be active even without audible output.
+            let idle = if can_release {
+                include_str!("idle.js")
             } else {
-                let _ = suspend(false);
+                "false"
+            };
+            let script=HSTRING::from(format!("Array.from(document.querySelectorAll('video,audio')).some(m=>(!m.paused&&!m.ended)||!!m.srcObject)?null:{idle}"));
+            if view.ExecuteScript(&script, &done).is_err() {
+                check.suspending.set(false);
             }
         }
     }
@@ -889,7 +969,9 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                         }
                         if let Some(c) = b.controller() {
                             let _ = c.SetIsVisible(visible);
-                            memory_hint(&c, !visible);
+                            if visible {
+                                memory_hint(&c, false);
+                            }
                             let p = b.page();
                             if visible {
                                 p.idle.set(None);
@@ -914,6 +996,16 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                 WM_CTLCOLOREDIT => return edit_color(HDC(wp.0 as _)),
                 WM_COMMAND if wp.0 & 65535 == 4 => match (wp.0 >> 16) as u32 {
                     EN_SETFOCUS => b.editing.set(true),
+                    EN_CHANGE
+                        if b.editing.get()
+                            && b.runtime.borrow().is_none()
+                            && !b.tabs.borrow().is_empty()
+                            && !b.page().private
+                            && GetWindowTextLengthW(b.edit) > 0 =>
+                    {
+                        b.last_input.set(Some(Instant::now()));
+                        let _ = b.prepare_environment(true);
+                    }
                     EN_KILLFOCUS => {
                         b.editing.set(false);
                         queue(hwnd, Action::Sync);
@@ -1141,6 +1233,9 @@ fn browser_state(folder: PathBuf, hwnd: HWND, edit: HWND) -> Rc<Browser> {
         extensions_ready: Cell::new(false),
         hwnd,
         edit,
+        warming: Default::default(),
+        spare: Default::default(),
+        last_input: Cell::new(None),
         runtime: Default::default(),
         blank_since: Cell::new(None),
         tabs: Default::default(),
@@ -1162,4 +1257,100 @@ fn browser_state(folder: PathBuf, hwnd: HWND, edit: HWND) -> Rc<Browser> {
         folder,
         editing: Cell::new(false),
     })
+}
+
+#[test]
+#[ignore = "local WebView2 benchmark; set BREEZE_TEST_MP4 to a small muted clip"]
+fn local_playback_bench() -> Fallible<()> {
+    use base64::Engine;
+    use std::io::{Read, Write};
+    let bytes = fs::read(std::env::var_os("BREEZE_TEST_MP4").unwrap())?;
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let server = std::net::TcpListener::bind("127.0.0.1:0")?;
+    let url = format!("http://{}/", server.local_addr()?);
+    std::thread::spawn(move || {
+        let html = format!(
+            r#"<!doctype html><meta charset=utf-8><link rel="icon" href="data:,"><title>test</title>
+ <video muted autoplay playsinline width=640 id=v></video>
+ <script>
+ let v=document.getElementById('v'),start,page;
+ v.onplaying=()=>{{start??=performance.now()}};
+ window.onload=()=>{{page=performance.now()}};
+ v.src="data:video/mp4;base64,{data}";
+ v.play().catch(e=>document.title='error-'+e.name);
+ const root=document.createElement('div');root.style.display='none';
+ for(let i=0;i<3500;i++){{let el=document.createElement('span');el.className='article-item level'+(i%80);el.textContent='اختبار Test';root.appendChild(el)}}
+ document.body.appendChild(root);
+ setInterval(()=>{{if(start&&page&&v.currentTime>.4)document.title='ok:'+Math.round(page)+','+Math.round(start)+','+v.getVideoPlaybackQuality().droppedVideoFrames}},30);
+ </script>"#
+        );
+        for mut stream in server.incoming().flatten() {
+            let _ = stream.set_read_timeout(Some(Duration::from_millis(300)));
+            let mut buf = [0; 4096];
+            if stream.read(&mut buf).unwrap_or(0) > 0 {
+                let _=write!(stream,"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nCache-Control: no-store\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",html.len(),html);
+            }
+        }
+    });
+    let dir = tempfile::tempdir()?;
+    unsafe {
+        CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok()?;
+        let hwnd = CreateWindowExW(
+            Default::default(),
+            w!("STATIC"),
+            w!("Benchmark"),
+            WS_POPUP,
+            0,
+            0,
+            1024,
+            720,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        let b = browser_state(dir.path().into(), hwnd, create_edit(hwnd)?);
+        b.open(false, "")?;
+        if std::env::var_os("BREEZE_PREPARE").is_some() {
+            b.prepare_environment(true)?;
+            let begin = Instant::now();
+            while begin.elapsed() < Duration::from_millis(350) {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let now = Instant::now();
+        b.attach()?;
+        println!("attach ms {}", now.elapsed().as_millis());
+        for i in 0..8 {
+            let p = b.page();
+            p.title.borrow_mut().clear();
+            b.visit(&format!("{url}?run={i}"))?;
+            let start = Instant::now();
+            loop {
+                let mut msg = MSG::default();
+                while PeekMessageW(&mut msg, None, 0, 0, PM_REMOVE).as_bool() {
+                    let _ = TranslateMessage(&msg);
+                    DispatchMessageW(&msg);
+                }
+                let r = p.title.borrow();
+                if let Some(val) = r.strip_prefix("ok:") {
+                    println!("page,play,drops {val}");
+                    break;
+                }
+                if start.elapsed() > Duration::from_secs(6) {
+                    return Err(format!("timeout {r}").into());
+                }
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        }
+        drop(b);
+        DestroyWindow(hwnd)?;
+        CoUninitialize();
+    }
+    Ok(())
 }

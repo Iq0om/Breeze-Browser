@@ -355,13 +355,13 @@ pub unsafe fn secure(
             }
             req.Method(&mut ptr)?;
             let method = take_pwstr(ptr);
-            if deny(
-                &engine.engine.borrow(),
-                &url,
-                &site,
-                kind(ctx),
-                &method.to_ascii_lowercase(),
-            ) {
+            let verb = match method.as_str() {
+                "GET" => "get",
+                "POST" => "post",
+                "HEAD" => "head",
+                _ => &method.to_ascii_lowercase(),
+            };
+            if deny(&engine.engine.borrow(), &url, &site, kind(ctx), verb) {
                 a.SetResponse(&env.CreateWebResourceResponse(
                     None,
                     403,

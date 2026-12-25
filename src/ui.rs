@@ -96,7 +96,37 @@ fn rect(x: i32, y: i32, w: i32, h: i32) -> RECT {
         bottom: y + h,
     }
 }
+struct Face(HFONT);
+impl Drop for Face {
+    fn drop(&mut self) {
+        unsafe {
+            let _ = DeleteObject(self.0.into());
+        }
+    }
+}
+thread_local! {
+ static FACES:RefCell<std::collections::HashMap<(i32,bool,bool),Face>>=RefCell::new(std::collections::HashMap::new());
+}
 unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
+    let size = if !icons && (13..=15).contains(&size) {
+        size + 1
+    } else {
+        size
+    };
+    FACES.with(|cache| {
+        cache
+            .borrow_mut()
+            .entry((size, bold, icons))
+            .or_insert_with(|| Face(make_font(size, bold, icons)))
+            .0
+    })
+}
+unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
+    static VARIABLE: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    let variable = *VARIABLE.get_or_init(|| {
+        std::env::var_os("WINDIR")
+            .is_some_and(|v| PathBuf::from(v).join("Fonts\\SegUIVar.ttf").is_file())
+    });
     CreateFontW(
         -size,
         0,
@@ -113,6 +143,8 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
         0,
         if icons {
             w!("Segoe MDL2 Assets")
+        } else if variable && size >= 24 {
+            w!("Segoe UI Variable Display")
         } else {
             w!("Segoe UI")
         },
@@ -149,7 +181,7 @@ pub unsafe fn create_edit(hwnd: HWND) -> Result<HWND> {
     SendMessageW(
         edit,
         WM_SETFONT,
-        Some(WPARAM(font(16, false, false).0 as usize)),
+        Some(WPARAM(font(17, false, false).0 as usize)),
         None,
     );
     SendMessageW(edit, 0x00c5, Some(WPARAM(32768)), None);
@@ -186,7 +218,12 @@ impl Canvas {
             .chars()
             .next()
             .is_some_and(|c| ('\u{e000}'..='\u{f8ff}').contains(&c));
-        let f = font(size, bold, icon);
+        let rtl = !icon
+            && text
+                .chars()
+                .find(|c| c.is_alphabetic())
+                .is_some_and(|c| matches!(c as u32, 0x590..=0x8ff));
+        let f = font(if rtl { size.max(16) } else { size }, bold, icon);
         let old = SelectObject(self.0, f.into());
         SetTextColor(self.0, color(fg));
         SetBkMode(self.0, TRANSPARENT);
@@ -199,10 +236,16 @@ impl Canvas {
                 | DT_SINGLELINE
                 | DT_END_ELLIPSIS
                 | DT_NOPREFIX
-                | if center { DT_CENTER } else { DT_LEFT },
+                | if rtl { DT_RTLREADING } else { DT_LEFT }
+                | if center {
+                    DT_CENTER
+                } else if rtl {
+                    DT_RIGHT
+                } else {
+                    DT_LEFT
+                },
         );
         SelectObject(self.0, old);
-        let _ = DeleteObject(f.into());
     }
     unsafe fn mark(&self, x: i32, y: i32, scale: i32, tint: u32) {
         for (row, offset, width) in [(0, 6, 23), (1, 0, 33), (2, 4, 17)] {
@@ -1324,7 +1367,7 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
 }
 impl Canvas {
     unsafe fn right(&self, mut r: RECT, text: &str) {
-        let f = font(16, false, false);
+        let f = font(17, false, false);
         let old = SelectObject(self.0, f.into());
         SetTextColor(self.0, color(LIGHT));
         SetBkMode(self.0, TRANSPARENT);
@@ -1335,7 +1378,6 @@ impl Canvas {
             DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_RTLREADING,
         );
         SelectObject(self.0, old);
-        let _ = DeleteObject(f.into());
     }
 }
 
@@ -1393,4 +1435,36 @@ fn bar_and_menu() -> Fallible<()> {
         DestroyWindow(hwnd)?;
     }
     Ok(())
+}
+
+#[test]
+#[ignore = "GDI label throughput"]
+fn label_bench() {
+    unsafe {
+        let dc = CreateCompatibleDC(None);
+        let bmp = CreateBitmap(500, 60, 1, 32, None);
+        let prev = SelectObject(dc, bmp.into());
+        let c = Canvas(dc);
+        for _ in 0..5 {
+            let started = Instant::now();
+            for n in 0..6000 {
+                c.label(
+                    rect(0, 0, 420, 32),
+                    if n % 2 == 0 {
+                        "المفضلة والتبويبات"
+                    } else {
+                        "Breeze Browser"
+                    },
+                    16,
+                    n as u32,
+                    n % 3 == 0,
+                    false,
+                )
+            }
+            println!("6000 labels ms {}", started.elapsed().as_millis());
+        }
+        SelectObject(dc, prev);
+        let _ = DeleteObject(bmp.into());
+        let _ = DeleteDC(dc);
+    }
 }
