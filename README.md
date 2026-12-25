@@ -2,7 +2,7 @@
 
 متصفح ويندوز بواجهة عربية داكنة، مبني بلغة Rust ويستخدم Microsoft Edge WebView2. إصدار تجريبي مستقل.
 
-**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.8.0/Breeze-Setup-0.8.0-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.8.0)
+**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.8.1/Breeze-Setup-0.8.1-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.8.1)
 
 ## التثبيت
 
