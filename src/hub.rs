@@ -19,8 +19,8 @@ fn styled(html: &str, en: bool) -> String {
         ]{s=s.replace(ar,english);}
     }
     s.replacen(
-        "__PLEX__",
-        &base64::engine::general_purpose::STANDARD.encode(ui::PLEX),
+        "__TAJAWAL__",
+        &base64::engine::general_purpose::STANDARD.encode(ui::TAJAWAL),
         1,
     )
 }
@@ -28,7 +28,7 @@ fn styled(html: &str, en: bool) -> String {
 fn language_templates() {
     for html in [include_str!("about.html"), include_str!("hub.html")] {
         let en = styled(html, true);
-        assert!(en.contains("dir=\"ltr\"") && !en.contains("__PLEX__"));
+        assert!(en.contains("dir=\"ltr\"") && !en.contains("__TAJAWAL__"));
         assert!(!en.chars().any(|c| ('ء'..='ي').contains(&c)));
         assert!(styled(html, false).contains("dir=\"rtl\""));
     }

@@ -17,6 +17,8 @@ use fullscreen::*;
 mod library;
 mod mdm;
 mod panel;
+#[cfg(test)]
+mod privacy_checks;
 mod routing;
 mod theme;
 use library::*;

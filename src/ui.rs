@@ -123,12 +123,12 @@ unsafe fn font(size: i32, bold: bool, icons: bool) -> HFONT {
             .0
     })
 }
-pub const PLEX: &[u8] = include_bytes!("../fonts/IBMPlexSansArabic-Regular.ttf");
-const PLEX_BOLD: &[u8] = include_bytes!("../fonts/IBMPlexSansArabic-Bold.ttf");
-fn has_plex() -> bool {
+pub const TAJAWAL: &[u8] = include_bytes!("../fonts/tajawal/Tajawal-Regular.ttf");
+const TAJAWAL_BOLD: &[u8] = include_bytes!("../fonts/tajawal/Tajawal-Bold.ttf");
+fn has_tajawal() -> bool {
     static LOADED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *LOADED.get_or_init(|| {
-        [PLEX, PLEX_BOLD].iter().all(|data| {
+        [TAJAWAL, TAJAWAL_BOLD].iter().all(|data| {
             let mut count = 0;
             let handle = unsafe {
                 AddFontMemResourceEx(
@@ -145,7 +145,7 @@ fn has_plex() -> bool {
 #[test]
 fn bundled_font() {
     unsafe {
-        assert!(has_plex());
+        assert!(has_tajawal());
         let dc = CreateCompatibleDC(None);
         for bold in [false, true] {
             let old = SelectObject(dc, font(16, bold, false).into());
@@ -153,7 +153,7 @@ fn bundled_font() {
             GetTextFaceW(dc, Some(&mut face));
             assert_eq!(
                 String::from_utf16_lossy(&face).trim_end_matches(char::from(0)),
-                "IBM Plex Sans Arabic"
+                "Tajawal"
             );
             SelectObject(dc, old);
         }
@@ -177,8 +177,8 @@ unsafe fn make_font(size: i32, bold: bool, icons: bool) -> HFONT {
         0,
         if icons {
             w!("Segoe MDL2 Assets")
-        } else if has_plex() {
-            w!("IBM Plex Sans Arabic")
+        } else if has_tajawal() {
+            w!("Tajawal")
         } else {
             w!("Segoe UI")
         },
@@ -1370,8 +1370,8 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
         if i == theme::SYSTEM || i == lang::AR {
             let choices: &[(i32, i32, i32, &str)] = if i == lang::AR {
                 &[
-                    (lang::EN, 12, 107, "English"),
-                    (lang::AR, 123, 107, "العربية"),
+                    (lang::EN, 12, 115, "English"),
+                    (lang::AR, 131, 115, "العربية"),
                 ]
             } else {
                 &[
@@ -1380,7 +1380,7 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
                     (
                         theme::SYSTEM,
                         134,
-                        96,
+                        112,
                         crate::lang::pick("حسب النظام", "System"),
                     ),
                 ]
@@ -1396,7 +1396,7 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             }
             items.push(Entry {
                 i: DIV,
-                r: rect(234, y, FW - 240, row),
+                r: rect(249, y, FW - 255, row),
                 icon,
                 label,
                 key: String::new(),
@@ -1428,7 +1428,7 @@ pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
             }
             items.push(Entry {
                 i: DIV,
-                r: rect(234, y, FW - 240, row),
+                r: rect(249, y, FW - 255, row),
                 icon,
                 label,
                 key: String::new(),
@@ -1566,7 +1566,7 @@ unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> L
                         true,
                     );
                     let margin = if e.i == DIV {
-                        232
+                        248
                     } else if e.key.len() > 3 {
                         118
                     } else {

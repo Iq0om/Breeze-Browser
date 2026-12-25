@@ -3949,12 +3949,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
-IBM Plex Sans Arabic (Regular, Bold) — https://github.com/google/fonts/tree/main/ofl/ibmplexsansarabic
-Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
+Tajawal (Regular, Bold) — https://github.com/google/fonts/tree/main/ofl/tajawal
+Copyright 2018 Boutros International. (http://www.boutrosfonts.com)
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
-
-This license is copied below, and is also available with a FAQ at: http://scripts.sil.org/OFL
+This license is copied below, and is also available with a FAQ at:
+http://scripts.sil.org/OFL
 
 
 -----------------------------------------------------------
