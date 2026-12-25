@@ -1,16 +1,16 @@
 Unicode true
 !include "MUI2.nsh"
 !include "x64.nsh"
-Name "Breeze 0.9.2"
-OutFile "dist\Breeze-Setup-0.9.2-x64.exe"
-InstallDir "$LOCALAPPDATA\Programs\Breeze\0.9.2"
+Name "Breeze 0.9.3"
+OutFile "dist\Breeze-Setup-0.9.3-x64.exe"
+InstallDir "$LOCALAPPDATA\Programs\Breeze\0.9.3"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
 Icon "breeze.ico"
-VIProductVersion "0.9.2.0"
+VIProductVersion "0.9.3.0"
 VIAddVersionKey "ProductName" "Breeze"
 VIAddVersionKey "FileDescription" "Breeze browser installer"
-VIAddVersionKey "FileVersion" "0.9.2"
+VIAddVersionKey "FileVersion" "0.9.3"
 VIAddVersionKey "LegalCopyright" "Breeze contributors"
 !define MUI_ABORTWARNING
 !define MUI_ICON "breeze.ico"
@@ -54,7 +54,7 @@ Section "Breeze"
   File "dist\portable\THIRD-PARTY.txt"
   File "dist\portable\README.md"
   FileOpen $1 "$INSTDIR\..\current.txt" w
-  FileWrite $1 "0.9.2"
+  FileWrite $1 "0.9.3"
   FileClose $1
   WriteRegStr HKCU "Software\Classes\BreezeHTML" "" "Breeze HTML Document"
   WriteRegStr HKCU "Software\Classes\BreezeHTML\DefaultIcon" "" '"$INSTDIR\Breeze.exe",0'
@@ -81,7 +81,7 @@ Section "Breeze"
   CreateShortCut "$DESKTOP\Breeze.lnk" "$INSTDIR\Breeze.exe"
   CreateShortCut "$SMPROGRAMS\Breeze.lnk" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "DisplayName" "Breeze Browser"
-  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.2"
+  WriteRegStr HKCU "${UNKEY}" "DisplayVersion" "0.9.3"
   WriteRegStr HKCU "${UNKEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNKEY}" "DisplayIcon" "$INSTDIR\Breeze.exe"
   WriteRegStr HKCU "${UNKEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

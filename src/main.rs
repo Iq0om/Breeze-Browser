@@ -1,9 +1,12 @@
 #![windows_subsystem = "windows"]
+mod address_edit;
 mod cosmetic;
 mod extensions;
 mod fullscreen;
 mod guard;
 mod hub;
+mod marks;
+use marks::*;
 mod store;
 use fullscreen::*;
 mod library;
@@ -103,6 +106,7 @@ struct Browser {
     folder: PathBuf,
     engine: Cell<usize>,
     closed: RefCell<Vec<String>>,
+    marks: Marks,
     stars: RefCell<Vec<String>>,
     history: RefCell<Vec<String>>,
     editing: Cell<bool>,
@@ -114,6 +118,7 @@ enum Action {
     Quality,
     Done(bool),
     Handoff(mdm::Handoff),
+    MarkMenu(usize),
     AddonMenu(usize),
     Click(i32),
     Open(String, bool),
@@ -167,6 +172,10 @@ fn shortcut(key: u32) -> Option<i32> {
             (true, 76) => Some(FOCUS),
             (true, 78) if shift => Some(PRIVATE),
             (true, 9) => Some(if shift { PREV } else { NEXT }),
+            (true, 66) if shift => Some(BAR),
+            (true, 78) if !shift => Some(WINDOW),
+            (true, 80) => Some(PRINT),
+            (true, 74) => Some(DOWNLOADS),
             (true, 68) => Some(STAR),
             (true, 72) => Some(HISTORY),
             (true, 82) | (false, 116) => Some(RELOAD),
@@ -687,6 +696,7 @@ impl Browser {
                     report(self.hwnd, "أدخل عنوان HTTP أو HTTPS صالحًا أو عبارة بحث.");
                 }
             }
+            Action::MarkMenu(i) => self.mark_action(i, true)?,
             Action::Click(id) => {
                 let len = self.tabs.borrow().len();
                 let i = self.index.get();
@@ -776,7 +786,8 @@ impl Browser {
                             .spawn()?;
                         }
                     }
-                    MENU | SHIELD => self.menu(id)?,
+                    MENU => ui::flyout(self)?,
+                    EXTRA | SHIELD => self.menu(id)?,
                     ABOUT | HISTORY | BOOKMARKS | ALL_ADDONS | EXTENSIONS => {
                         panel::hub(self, if id == EXTENSIONS { ALL_ADDONS } else { id })?
                     }
@@ -786,22 +797,30 @@ impl Browser {
                         self.closed.borrow_mut().clear();
                         redraw(self.hwnd);
                     }
-                    STAR => {
-                        let u = page.url.borrow().clone();
-                        if guard::permitted(&u) {
-                            let mut list = self.stars.borrow().clone();
-                            if list.contains(&u) {
-                                list.retain(|s| s != &u);
-                            } else {
-                                list.insert(0, u);
-                            }
-                            fs::write(self.folder.join("stars.txt"), list.join("\n"))?;
-                            self.stars.replace(list);
-                            redraw(self.hwnd);
-                        } else {
-                            self.menu(BOOKMARKS)?;
+                    STAR => self.bookmark()?,
+                    BAR => self.toggle_bar()?,
+                    MORE => panel::hub(self, BOOKMARKS)?,
+                    WINDOW => {
+                        std::process::Command::new(std::env::current_exe()?).spawn()?;
+                    }
+                    EXIT => {
+                        PostMessageW(Some(self.hwnd), WM_CLOSE, WPARAM(0), LPARAM(0))?;
+                    }
+                    PRINT => {
+                        if let Some(c) = self.controller() {
+                            c.CoreWebView2()?
+                                .cast::<ICoreWebView2_16>()?
+                                .ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER)?;
                         }
                     }
+                    DOWNLOADS => {
+                        if let Some(c) = self.controller() {
+                            c.CoreWebView2()?
+                                .cast::<ICoreWebView2_9>()?
+                                .OpenDefaultDownloadDialog()?;
+                        }
+                    }
+                    n if n < 0 => self.mark_action((-n - 1) as usize, false)?,
                     BACK | FORWARD | RELOAD => {
                         if let Some(c) = self.controller() {
                             let view = c.CoreWebView2()?;
@@ -853,6 +872,7 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
     if let Some(b) = app() {
         if b.hwnd == hwnd {
             match msg {
+                WM_ACTIVATEAPP if wp.0 != 0 => b.reload_marks(),
                 WM_PAINT => {
                     b.paint();
                     return LRESULT(0);
@@ -897,12 +917,22 @@ unsafe extern "system" fn proc(hwnd: HWND, msg: u32, wp: WPARAM, lp: LPARAM) -> 
                     }
                     _ => {}
                 },
-                WM_LBUTTONUP | WM_RBUTTONUP | WM_MOUSEMOVE => {
+                WM_LBUTTONUP | WM_RBUTTONUP | WM_MBUTTONUP | WM_MOUSEMOVE => {
                     let x = lp.0 as i16 as i32;
                     let y = (lp.0 >> 16) as i16 as i32;
                     let id = b.hit(x, y);
                     if b.hover.replace(id) != id {
                         redraw(hwnd)
+                    }
+                    if id < 0 && (msg == WM_RBUTTONUP || msg == WM_MBUTTONUP) {
+                        queue(
+                            hwnd,
+                            if msg == WM_RBUTTONUP {
+                                Action::MarkMenu((-id - 1) as usize)
+                            } else {
+                                Action::Open(b.stars.borrow()[(-id - 1) as usize].clone(), false)
+                            },
+                        );
                     }
                     if msg == WM_RBUTTONUP && (ADDON..TAB).contains(&id) {
                         queue(hwnd, Action::AddonMenu((id - ADDON) as usize));
@@ -992,36 +1022,7 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
     let folder =
         PathBuf::from(std::env::var_os("LOCALAPPDATA").ok_or("LOCALAPPDATA")?).join("Breeze");
     fs::create_dir_all(&folder)?;
-    let b = Rc::new(Browser {
-        restore: Cell::new(None),
-        media_full: Cell::new(false),
-        buttons: RefCell::new(toolbar::load(&folder)),
-        auto_mdm: Cell::new(
-            fs::read_to_string(folder.join("mdm-choice")).map_or(true, |s| s != "browser"),
-        ),
-        extensions_ready: Cell::new(false),
-        hwnd,
-        edit,
-        runtime: Default::default(),
-        blank_since: Cell::new(None),
-        tabs: Default::default(),
-        index: Cell::new(0),
-        first: Cell::new(0),
-        hover: Cell::new(0),
-        engine: Cell::new(
-            fs::read_to_string(folder.join("engine.txt"))
-                .ok()
-                .and_then(|s| s.parse::<usize>().ok())
-                .filter(|i| *i <= 2)
-                .unwrap_or(0),
-        ),
-        closed: Default::default(),
-        stars: RefCell::new(load(folder.join("stars.txt"))),
-        history: RefCell::new(load(folder.join("history.txt"))),
-        eco: Cell::new(folder.join("memory-saver").exists()),
-        folder,
-        editing: Cell::new(false),
-    });
+    let b = browser_state(folder, hwnd, edit);
     APP.with(|a| a.replace(Some(b.clone())));
     if let Some((index, urls)) =
         restored.and_then(|s| serde_json::from_str::<(usize, Vec<String>)>(&s).ok())
@@ -1076,6 +1077,9 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
                 continue;
             }
         }
+        if address_edit::intercept(&b, &msg) {
+            continue;
+        }
         if msg.message == WM_KEYDOWN {
             if let Some(id) = shortcut(msg.wParam.0 as u32) {
                 queue(hwnd, Action::Click(id));
@@ -1102,4 +1106,38 @@ unsafe fn run(restored: Option<String>) -> Fallible<()> {
     drop(b);
     CoUninitialize();
     Ok(())
+}
+
+fn browser_state(folder: PathBuf, hwnd: HWND, edit: HWND) -> Rc<Browser> {
+    Rc::new(Browser {
+        restore: Cell::new(None),
+        media_full: Cell::new(false),
+        buttons: RefCell::new(toolbar::load(&folder)),
+        auto_mdm: Cell::new(
+            fs::read_to_string(folder.join("mdm-choice")).map_or(true, |s| s != "browser"),
+        ),
+        extensions_ready: Cell::new(false),
+        hwnd,
+        edit,
+        runtime: Default::default(),
+        blank_since: Cell::new(None),
+        tabs: Default::default(),
+        index: Cell::new(0),
+        first: Cell::new(0),
+        hover: Cell::new(0),
+        engine: Cell::new(
+            fs::read_to_string(folder.join("engine.txt"))
+                .ok()
+                .and_then(|s| s.parse::<usize>().ok())
+                .filter(|i| *i <= 2)
+                .unwrap_or(0),
+        ),
+        closed: Default::default(),
+        marks: Marks::load(&folder),
+        stars: RefCell::new(load(folder.join("stars.txt"))),
+        history: RefCell::new(load(folder.join("history.txt"))),
+        eco: Cell::new(folder.join("memory-saver").exists()),
+        folder,
+        editing: Cell::new(false),
+    })
 }

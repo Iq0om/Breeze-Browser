@@ -2,7 +2,15 @@
 
 متصفح ويندوز بواجهة عربية داكنة، مبني بلغة Rust ويستخدم Microsoft Edge WebView2. إصدار تجريبي مستقل.
 
-**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.9.2/Breeze-Setup-0.9.2-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.9.2)
+**[تحميل المثبّت لويندوز x64](https://github.com/Iq0om/Breeze-Browser/releases/download/v0.9.3/Breeze-Setup-0.9.3-x64.exe)** · [النسخة المحمولة وبصمات الملفات](https://github.com/Iq0om/Breeze-Browser/releases/tag/v0.9.3)
+
+## شريط المفضلة
+
+احفظ الصفحة بالنجمة أو Ctrl+D. اضغط على الموقع لفتحه، أو استخدم زر الفأرة الأوسط لفتحه في تبويب جديد. انقر بالزر الأيمن لنقله إلى البداية أو إزالته. افتح جميع الروابط من أيقونة المجلد. يُخفي Ctrl+Shift+B الشريط أو يُظهره. لا يظهر الشريط في التصفح الخاص.
+
+## شريط العنوان
+
+استخدم Ctrl+L للانتقال إلى شريط العنوان. اضغط Ctrl+A لتحديد الكل، وCtrl+C للنسخ، وCtrl+X للقص، وCtrl+V للصق. تتوفر الأوامر كذلك بالنقر بزر الفأرة الأيمن داخل الحقل.
 
 ## حول Breeze
 
@@ -10,7 +18,7 @@
 
 ## التحديث التلقائي
 
-ثبّت 0.9.2 مرة واحدة للانتقال من 0.8.x. تتحقق النسخة المثبتة من آخر إصدار مستقر على GitHub عند التشغيل وكل ست ساعات أثناء الاستخدام. تتحقق من توقيع خاص بتحديثات Breeze ثم تثبت الإصدار لحسابك في الخلفية. افتح المتصفح من الاختصار المحدّث لتشغيله. النسخة المحمولة لا تتحدث تلقائيًا. توقيع التحديث مستقل عن شهادة ناشر ويندوز.
+ثبّت 0.9.3 مرة واحدة للانتقال من 0.8.x. تتحقق النسخة المثبتة من آخر إصدار مستقر على GitHub عند التشغيل وكل ست ساعات أثناء الاستخدام. تتحقق من توقيع خاص بتحديثات Breeze ثم تثبت الإصدار لحسابك في الخلفية. افتح المتصفح من الاختصار المحدّث لتشغيله. النسخة المحمولة لا تتحدث تلقائيًا. توقيع التحديث مستقل عن شهادة ناشر ويندوز.
 
 Release maintainers must run ./sign-update.ps1 after packaging and upload the matching .exe.sig alongside the installer before publishing a stable vMAJOR.MINOR.PATCH release. The signing key stays in the original Windows user CNG store. Keep access to this machine and account. Losing the key requires manual migration.
 

@@ -16,11 +16,11 @@ impl Drop for Panel {
     }
 }
 thread_local! {static CURRENT:RefCell<Option<Panel>>=const{RefCell::new(None)};}
-pub unsafe fn layout(width: i32, height: i32) -> i32 {
+pub unsafe fn layout(width: i32, height: i32, top: i32) -> i32 {
     let handle = CURRENT.with(|s| s.borrow().as_ref().filter(|p| p.docked).map(|p| p.window));
     let Some(hwnd) = handle else { return 0 };
     let size = (width / 3).clamp(290, 440).min((width - 280).max(0));
-    let _ = MoveWindow(hwnd, width - size, TOP, size, (height - TOP).max(1), true);
+    let _ = MoveWindow(hwnd, width - size, top, size, (height - top).max(1), true);
     size
 }
 pub fn close_if_changed(url: &str) {

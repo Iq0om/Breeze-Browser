@@ -45,7 +45,7 @@ const MUTED: u32 = 0xb6b4c9;
 const MINT: u32 = 0xff8455;
 const VIOLET: u32 = 0xc1a0ff;
 const HOVER: u32 = 0x413e53;
-pub const TOP: i32 = 92;
+
 fn color(rgb: u32) -> COLORREF {
     COLORREF((rgb >> 16) | ((rgb & 255) << 16) | (rgb & 0xff00))
 }
@@ -94,7 +94,7 @@ pub unsafe fn create_edit(hwnd: HWND) -> Result<HWND> {
         Default::default(),
         w!("EDIT"),
         w!(""),
-        WS_VISIBLE | WS_CHILD | WINDOW_STYLE(128),
+        WS_VISIBLE | WS_CHILD | WINDOW_STYLE(128 | 256),
         0,
         0,
         1,
@@ -217,8 +217,13 @@ impl Browser {
             true,
         );
         if let Some(c) = self.controller() {
-            let dock = panel::layout(w, h);
-            let _ = c.SetBounds(rect(0, TOP, (w - dock).max(1), (h - TOP).max(1)));
+            let dock = panel::layout(w, h, self.top());
+            let _ = c.SetBounds(rect(
+                0,
+                self.top(),
+                (w - dock).max(1),
+                (h - self.top()).max(1),
+            ));
         }
         redraw(self.hwnd);
     }
@@ -271,9 +276,30 @@ impl Browser {
             emit(ALL_ADDONS, rect(w - 160, 49, 32, 34));
             emit(HISTORY, rect(w - 89, 5, 32, 34));
         }
+        if self.top() > 92 {
+            emit(BOOKMARKS, rect(7, 93, 32, 28));
+            let mut x = 47;
+            let stars = self.stars.borrow();
+            for (i, u) in stars.iter().enumerate() {
+                let name = self.marks.name(u);
+                let width = (name
+                    .chars()
+                    .take(22)
+                    .map(|ch| if ch.is_ascii() { 8 } else { 10 })
+                    .sum::<i32>()
+                    + 42)
+                    .clamp(62, 174);
+                if x + width > w - 42 {
+                    emit(MORE, rect(w - 38, 93, 31, 28));
+                    break;
+                }
+                emit(-1 - i as i32, rect(x, 93, width, 28));
+                x += width + 3;
+            }
+        }
         emit(SHIELD, rect(w - 123, 49, 70, 34));
         if self.controller().is_none() {
-            let y = (h + TOP) / 2 - 22;
+            let y = (h + self.top()) / 2 - 22;
             emit(FOCUS, rect(w / 2 - 260, y, 520, 54));
             for k in 0..4 {
                 emit(LINK + k, rect(w / 2 - 260 + k * 132, y + 80, 124, 52));
@@ -297,7 +323,11 @@ impl Browser {
         let screen = BeginPaint(self.hwnd, &mut ps);
         let (w, h) = self.size();
         if w > 0 && h > 0 && !self.tabs.borrow().is_empty() {
-            let height = if self.controller().is_some() { TOP } else { h };
+            let height = if self.controller().is_some() {
+                self.top()
+            } else {
+                h
+            };
             let dc = CreateCompatibleDC(Some(screen));
             let bmp = CreateCompatibleBitmap(screen, w, height);
             let prev = SelectObject(dc, bmp.into());
@@ -310,10 +340,24 @@ impl Browser {
                 18,
             );
             let p = self.page();
+            if self.top() > 92 {
+                c.panel(rect(0, 91, w, 34), SURFACE, 0);
+                c.panel(rect(42, 99, 1, 16), HOVER, 0);
+                if self.stars.borrow().is_empty() {
+                    c.label(
+                        rect(56, 92, w - 64, 30),
+                        "اضغط على النجمة أو Ctrl+D لإضافة موقع إلى شريط المفضلة",
+                        14,
+                        MUTED,
+                        false,
+                        false,
+                    );
+                }
+            }
             let tint = if p.private { VIOLET } else { MINT };
             if self.controller().is_none() {
-                let y = (h + TOP) / 2 - 22;
-                let hsky = (h - TOP).max(1);
+                let y = (h + self.top()) / 2 - 22;
+                let hsky = (h - self.top()).max(1);
                 let rgb = |a: u32, b: u32, t: i32| -> u32 {
                     let mut result = 0;
                     for shift in [0, 8, 16] {
@@ -335,7 +379,7 @@ impl Browser {
                         rgb(sky[1], sky[2], (j - 65) * 100 / 85)
                     };
                     c.panel(
-                        rect(0, TOP + j * hsky / 150, w, (hsky / 150 + 1).max(1)),
+                        rect(0, self.top() + j * hsky / 150, w, (hsky / 150 + 1).max(1)),
                         shade,
                         0,
                     );
@@ -344,7 +388,7 @@ impl Browser {
                     let x = (j * 1787 + 317) % w;
                     let dy = (j * j * 331 + 29) % ((hsky * 4 / 9).max(1));
                     c.panel(
-                        rect(x, TOP + dy, 1 + j % 2, 1 + j % 2),
+                        rect(x, self.top() + dy, 1 + j % 2, 1 + j % 2),
                         if j % 6 == 0 { 0xb9b5d7 } else { 0x635e85 },
                         0,
                     );
@@ -352,7 +396,7 @@ impl Browser {
                 let d = (hsky / 7).min(w / 9);
                 if w >= 870 {
                     c.panel(
-                        rect(w * 83 / 100 - d / 2, TOP + hsky * 59 / 100, d, d),
+                        rect(w * 83 / 100 - d / 2, self.top() + hsky * 59 / 100, d, d),
                         if p.private { 0xd5c4ff } else { 0xffc194 },
                         d / 2,
                     );
@@ -372,7 +416,7 @@ impl Browser {
                             + 0.01 * (t * 79.0 + layer).cos();
                         points.push(POINT {
                             x: w * step / 64,
-                            y: TOP + (hsky as f64 * ridge) as i32,
+                            y: self.top() + (hsky as f64 * ridge) as i32,
                         });
                     }
                     points.push(POINT { x: w, y: h });
@@ -392,7 +436,7 @@ impl Browser {
                     for (i, n) in counts.iter().enumerate() {
                         let x = 24 + 137 * i as i32;
                         c.label(
-                            rect(x, TOP + 21, 132, 40),
+                            rect(x, self.top() + 21, 132, 40),
                             &n.to_string(),
                             33,
                             [0xff976b, 0x80ded7, 0xc7b6ff][i],
@@ -400,7 +444,7 @@ impl Browser {
                             true,
                         );
                         c.label(
-                            rect(x, TOP + 64, 132, 20),
+                            rect(x, self.top() + 64, 132, 20),
                             ["طلبات محجوبة", "تبويبات نائمة", "تبويبات مفتوحة"][i],
                             14,
                             0xe0e0f4,
@@ -415,7 +459,7 @@ impl Browser {
                     }
                     GetLocalTime(&mut local);
                     c.label(
-                        rect(w - 202, TOP + 15, 180, 61),
+                        rect(w - 202, self.top() + 15, 180, 61),
                         &format!("{:02}:{:02}", local.wHour, local.wMinute),
                         50,
                         LIGHT,
@@ -423,7 +467,7 @@ impl Browser {
                         true,
                     );
                     c.label(
-                        rect(w - 202, TOP + 73, 180, 22),
+                        rect(w - 202, self.top() + 73, 180, 22),
                         &format!("{:02} / {:02} / {}", local.wDay, local.wMonth, local.wYear),
                         14,
                         0xc6c8df,
@@ -460,6 +504,53 @@ impl Browser {
                 let x = r.left;
                 let y = r.top;
                 let mut fg = if hover { LIGHT } else { MUTED };
+                if id < 0 || id == BOOKMARKS || id == MORE {
+                    if hover {
+                        c.panel(r, HOVER, 6);
+                    }
+                    if id >= 0 {
+                        c.label(
+                            r,
+                            if id == MORE { "»" } else { "\u{e8b7}" },
+                            17,
+                            if id == MORE { LIGHT } else { MINT },
+                            false,
+                            true,
+                        );
+                        return;
+                    }
+                    let list = self.stars.borrow();
+                    let u = &list[(-1 - id) as usize];
+                    let name = self.marks.name(u);
+                    if let Some(icon) = self.marks.icon(self, u) {
+                        let _ = DrawIconEx(dc, x + 7, y + 6, icon, 16, 16, 0, None, DI_NORMAL);
+                    } else {
+                        let badge = rect(x + 6, y + 5, 18, 18);
+                        c.panel(badge, 0x354654, 5);
+                        c.label(
+                            badge,
+                            &name
+                                .chars()
+                                .next()
+                                .unwrap_or('★')
+                                .to_uppercase()
+                                .to_string(),
+                            13,
+                            MINT,
+                            true,
+                            true,
+                        );
+                    }
+                    c.label(
+                        rect(x + 29, y, r.right - x - 34, 28),
+                        &name,
+                        14,
+                        LIGHT,
+                        false,
+                        false,
+                    );
+                    return;
+                }
                 if id >= TAB {
                     let j = ((id - TAB) / 2) as usize;
                     let page = self.tabs.borrow()[j].page.clone();
@@ -556,7 +647,7 @@ impl Browser {
                     c.label(rect(x + 36, y, 82, 52), LINKS[k].0, 14, LIGHT, true, true);
                     return;
                 }
-                if id == FOCUS && y > TOP {
+                if id == FOCUS && y > self.top() {
                     c.panel(
                         rect(x - 1, y - 1, 522, 56),
                         if hover { tint } else { 0x54506a },
@@ -752,15 +843,6 @@ impl Browser {
             AppendMenuW(m, MF_DISABLED, 0, &HSTRING::from(status))?;
             add(REFRESH, "التحقق من تحديث القوائم الآن")?;
         } else {
-            add(NORMAL, "تبويب عادي")?;
-            add(PRIVATE, "تبويب خاص\tCtrl+Shift+N")?;
-            sep()?;
-            if !p.private {
-                add(ENGINE, "محرك البحث…")?;
-                add(STORE_PAGE, "متجر كروم")?;
-                add(EXTENSIONS, "الإضافات")?;
-            }
-            add(FIND_TAB, "التبويبات المفتوحة\tCtrl+Shift+A")?;
             if !p.private {
                 if !self.closed.borrow().is_empty() {
                     add(REOPEN, "إعادة فتح آخر تبويب مغلق\tCtrl+Shift+T")?;
@@ -783,15 +865,9 @@ impl Browser {
             if library::clean(&p.url.borrow()).is_some() {
                 add(CLEAN, "فتح الرابط بدون معاملات التتبع")?;
             }
-            if self.controller().is_some() {
-                add(ZOOM_IN, "تكبير\tCtrl +")?;
-                add(ZOOM_OUT, "تصغير\tCtrl −")?;
-                add(RESET_ZOOM, "الحجم الأصلي\tCtrl+0")?;
+            if !p.private || self.controller().is_some() {
+                sep()?;
             }
-            add(DEFAULT_BROWSER, "تعيين Breeze متصفحًا افتراضيًا…")?;
-            add(BOOKMARKS, "المفضلة")?;
-            add(HISTORY, "السجل\tCtrl+H")?;
-            sep()?;
             let sleeping = self
                 .tabs
                 .borrow()
@@ -819,9 +895,6 @@ impl Browser {
                     "إبقاء هذا التبويب نشطًا"
                 },
             )?;
-            sep()?;
-            add(ABOUT, "حول Breeze")?;
-            add(CLOSE, "إغلاق التبويب\tCtrl+W")?;
         }
         let mut bounds = RECT::default();
         GetWindowRect(self.hwnd, &mut bounds)?;
@@ -849,4 +922,370 @@ impl Browser {
         }
         Ok(())
     }
+}
+
+struct Entry {
+    i: i32,
+    r: RECT,
+    icon: &'static str,
+    label: &'static str,
+    key: String,
+}
+struct Flyout {
+    owner: HWND,
+    items: Vec<Entry>,
+    selected: Option<usize>,
+    width: i32,
+    height: i32,
+}
+thread_local! {static FLY:RefCell<Option<Flyout>>=const{RefCell::new(None)};}
+const FW: i32 = 326;
+const DIV: i32 = -10000;
+fn rows(b: &Browser) -> Vec<(i32, &'static str, &'static str, &'static str)> {
+    let private = b.page().private;
+    let mut a = vec![
+        (NORMAL, "\u{e710}", "تبويب جديد", "Ctrl+T"),
+        (WINDOW, "\u{e78b}", "نافذة جديدة", "Ctrl+N"),
+        (PRIVATE, "\u{e72e}", "تبويب خاص", "Ctrl+Shift+N"),
+        (DIV, "", "", ""),
+    ];
+    if !private {
+        a.push((HISTORY, "\u{e81c}", "السجل", "Ctrl+H"));
+        a.push((BOOKMARKS, "\u{e728}", "المفضلة", ""));
+        a.push((
+            BAR,
+            "\u{e8bc}",
+            if b.marks.hidden.get() {
+                "إظهار شريط المفضلة"
+            } else {
+                "إخفاء شريط المفضلة"
+            },
+            "Ctrl+Shift+B",
+        ));
+        if guard::permitted(&b.page().url.borrow()) {
+            a.push((
+                STAR,
+                "\u{e734}",
+                if b.stars.borrow().contains(&*b.page().url.borrow()) {
+                    "إزالة من المفضلة"
+                } else {
+                    "إضافة إلى المفضلة"
+                },
+                "Ctrl+D",
+            ));
+        }
+        a.push((EXTENSIONS, "\u{e74c}", "الإضافات", ""));
+        a.push((STORE_PAGE, "\u{e719}", "متجر كروم", ""));
+    }
+    if b.controller().is_some() {
+        a.push((DOWNLOADS, "\u{e896}", "التنزيلات", "Ctrl+J"));
+        a.push((PRINT, "\u{e749}", "طباعة", "Ctrl+P"));
+    }
+    a.extend([
+        (SHIELD, "\u{ea18}", "الحماية والخصوصية", "‹"),
+        (DIV, "", "", ""),
+        (RESET_ZOOM, "\u{e71e}", "التكبير", ""),
+        (DIV, "", "", ""),
+        (FIND_TAB, "\u{e721}", "البحث في التبويبات", "Ctrl+Shift+A"),
+        (EXTRA, "\u{e90f}", "المزيد من الأدوات", "‹"),
+    ]);
+    if !private {
+        a.push((ENGINE, "\u{e713}", "محرك البحث", "‹"))
+    }
+    a.extend([
+        (DEFAULT_BROWSER, "\u{e774}", "تعيين كمتصفح افتراضي", ""),
+        (ABOUT, "\u{e946}", "حول Breeze", ""),
+        (DIV, "", "", ""),
+        (CLOSE, "\u{e711}", "إغلاق التبويب", "Ctrl+W"),
+        (EXIT, "\u{e7e8}", "خروج", ""),
+    ]);
+    a
+}
+pub unsafe fn flyout(b: &Browser) -> Fallible<()> {
+    let rows = rows(b);
+    let mut pos = RECT::default();
+    GetWindowRect(b.hwnd, &mut pos)?;
+    let mut mon = MONITORINFO {
+        cbSize: std::mem::size_of::<MONITORINFO>() as u32,
+        ..Default::default()
+    };
+    let _ = GetMonitorInfoW(
+        MonitorFromWindow(b.hwnd, MONITOR_DEFAULTTONEAREST),
+        &mut mon,
+    );
+    let area = mon.rcWork;
+    let row = ((area.bottom - area.top - 48) / rows.len() as i32).clamp(22, 35);
+    let mut items = vec![];
+    let mut y = 6;
+    for (i, icon, label, key) in rows {
+        if i == RESET_ZOOM {
+            let mut z = 1.;
+            if let Some(c) = b.controller() {
+                let _ = c.ZoomFactor(&mut z);
+            }
+            for (id, x, w, t) in [
+                (TOGGLE_FULL, 7, 39, "\u{e740}".to_owned()),
+                (ZOOM_IN, 51, 36, "+".to_owned()),
+                (
+                    RESET_ZOOM,
+                    89,
+                    65,
+                    format!("{}%", (z * 100.).round() as i32),
+                ),
+                (ZOOM_OUT, 156, 36, "−".to_owned()),
+            ] {
+                items.push(Entry {
+                    i: id,
+                    r: rect(x, y, w, row),
+                    icon: "",
+                    label: "",
+                    key: t,
+                });
+            }
+            items.push(Entry {
+                i: DIV,
+                r: rect(198, y, 122, row),
+                icon,
+                label,
+                key: String::new(),
+            });
+            y += row;
+        } else {
+            let h = if i == DIV { 9 } else { row };
+            items.push(Entry {
+                i,
+                r: rect(6, y, FW - 12, h),
+                icon,
+                label,
+                key: key.into(),
+            });
+            y += h;
+        }
+    }
+    let height = y + 6;
+    let class = w!("BreezeActions");
+    RegisterClassW(&WNDCLASSW {
+        lpszClassName: class,
+        lpfnWndProc: Some(fly_proc),
+        style: CS_DROPSHADOW,
+        hCursor: LoadCursorW(None, IDC_ARROW)?,
+        ..Default::default()
+    });
+    let hwnd = CreateWindowExW(
+        WS_EX_TOOLWINDOW,
+        class,
+        w!("قائمة Breeze"),
+        WS_POPUP,
+        (pos.right - FW - 12).min(area.right - FW).max(area.left),
+        (pos.top + 113).min(area.bottom - height).max(area.top),
+        FW,
+        height,
+        Some(b.hwnd),
+        None,
+        None,
+        None,
+    )?;
+    FLY.with(|s| {
+        s.replace(Some(Flyout {
+            owner: b.hwnd,
+            items,
+            selected: None,
+            width: FW,
+            height,
+        }))
+    });
+    let _ = ShowWindow(hwnd, SW_SHOW);
+    let _ = SetFocus(Some(hwnd));
+    Ok(())
+}
+unsafe extern "system" fn fly_proc(h: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+    if msg == WM_ACTIVATE && w.0 & 65535 == 0 {
+        let _ = PostMessageW(Some(h), WM_CLOSE, WPARAM(0), LPARAM(0));
+        return LRESULT(0);
+    }
+    if msg == WM_DESTROY {
+        FLY.with(|s| s.take());
+        return LRESULT(0);
+    }
+    if msg == WM_ERASEBKGND {
+        return LRESULT(1);
+    }
+    if msg == WM_PAINT {
+        let mut ps = PAINTSTRUCT::default();
+        let screen = BeginPaint(h, &mut ps);
+        FLY.with(|s| {
+            let slot = s.borrow();
+            if let Some(f) = slot.as_ref() {
+                let dc = CreateCompatibleDC(Some(screen));
+                let bmp = CreateCompatibleBitmap(screen, f.width, f.height);
+                let old = SelectObject(dc, bmp.into());
+                let c = Canvas(dc);
+                c.panel(rect(0, 0, f.width, f.height), 0x1d1e24, 0);
+                for (idx, e) in f.items.iter().enumerate() {
+                    let r = e.r;
+                    let y = r.top;
+                    let ht = r.bottom - y;
+                    if e.i == DIV && e.label.is_empty() {
+                        c.panel(rect(10, y + 4, FW - 20, 1), 0x393b44, 0);
+                        continue;
+                    }
+                    let hot = f.selected == Some(idx);
+                    if hot {
+                        c.panel(r, HOVER, 6)
+                    }
+                    if e.label.is_empty() {
+                        c.label(r, &e.key, 17, LIGHT, false, true);
+                        continue;
+                    }
+                    c.label(
+                        rect(FW - 41, y, 30, ht),
+                        e.icon,
+                        16,
+                        if hot { MINT } else { MUTED },
+                        false,
+                        true,
+                    );
+                    let mut label = rect(
+                        if e.i == DIV {
+                            194
+                        } else if e.key.len() > 2 {
+                            111
+                        } else {
+                            45
+                        },
+                        y,
+                        0,
+                        ht,
+                    );
+                    label.right = FW - 49;
+                    c.right(label, e.label);
+                    if !e.key.is_empty() {
+                        c.label(
+                            rect(17, y, 96, ht),
+                            &e.key,
+                            if e.key == "‹" { 21 } else { 13 },
+                            MUTED,
+                            false,
+                            false,
+                        )
+                    }
+                }
+                let _ = BitBlt(screen, 0, 0, f.width, f.height, Some(dc), 0, 0, SRCCOPY);
+                SelectObject(dc, old);
+                let _ = DeleteObject(bmp.into());
+                let _ = DeleteDC(dc);
+            }
+        });
+        let _ = EndPaint(h, &ps);
+        return LRESULT(0);
+    }
+    if matches!(msg, WM_KEYDOWN | WM_MOUSEMOVE | WM_LBUTTONUP) {
+        let key = w.0;
+        if msg == WM_KEYDOWN && key == 27 {
+            let _ = DestroyWindow(h);
+            return LRESULT(0);
+        }
+        let choice = FLY.with(|s| {
+            let mut slot = s.borrow_mut();
+            let f = slot.as_mut()?;
+            let before = f.selected;
+            if msg != WM_KEYDOWN {
+                let x = l.0 as i16 as i32;
+                let y = (l.0 >> 16) as i16 as i32;
+                f.selected = f.items.iter().position(|e| {
+                    e.i != DIV && x >= e.r.left && x < e.r.right && y >= e.r.top && y < e.r.bottom
+                });
+            } else if matches!(key, 38 | 40 | 9) {
+                let n = f.items.len();
+                let step = if key == 38 { n - 1 } else { 1 };
+                let mut j = f.selected.unwrap_or(if key == 38 { 0 } else { n - 1 });
+                for _ in 0..n {
+                    j = (j + step) % n;
+                    if f.items[j].i != DIV {
+                        f.selected = Some(j);
+                        break;
+                    }
+                }
+            }
+            if before != f.selected {
+                redraw(h)
+            }
+            if msg == WM_LBUTTONUP || (msg == WM_KEYDOWN && key == 13) {
+                Some((f.owner, f.items[f.selected?].i))
+            } else {
+                None
+            }
+        });
+        if let Some((owner, id)) = choice {
+            let _ = DestroyWindow(h);
+            queue(owner, Action::Click(id));
+        }
+        return LRESULT(0);
+    }
+    DefWindowProcW(h, msg, w, l)
+}
+impl Canvas {
+    unsafe fn right(&self, mut r: RECT, text: &str) {
+        let f = font(16, false, false);
+        let old = SelectObject(self.0, f.into());
+        SetTextColor(self.0, color(LIGHT));
+        SetBkMode(self.0, TRANSPARENT);
+        DrawTextW(
+            self.0,
+            &mut text.encode_utf16().collect::<Vec<_>>(),
+            &mut r,
+            DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX | DT_RTLREADING,
+        );
+        SelectObject(self.0, old);
+        let _ = DeleteObject(f.into());
+    }
+}
+
+#[test]
+fn bar_and_menu() -> Fallible<()> {
+    let dir = tempfile::tempdir()?;
+    let url = "https://example.org/";
+    fs::write(dir.path().join("stars.txt"), url)?;
+    unsafe {
+        let hwnd = CreateWindowExW(
+            Default::default(),
+            w!("STATIC"),
+            w!("Breeze Test"),
+            WS_POPUP,
+            0,
+            0,
+            1024,
+            720,
+            None,
+            None,
+            None,
+            None,
+        )?;
+        let b = browser_state(dir.path().into(), hwnd, create_edit(hwnd)?);
+        b.open(false, "")?;
+        assert_eq!(b.top(), 126);
+        assert_eq!(b.hit(64, 108), -1);
+        let page = b.page();
+        page.url.replace("https://example.com/".into());
+        page.title.replace("عنوان تجريبي".into());
+        b.handle(Action::Click(STAR))?;
+        assert_eq!(load(dir.path().join("stars.txt")).len(), 2);
+        assert_eq!(
+            Marks::load(dir.path()).name("https://example.com/"),
+            "عنوان تجريبي"
+        );
+        assert!(rows(&b).iter().any(|r| r.0 == BAR));
+        assert!(rows(&b).iter().any(|r| r.0 == ABOUT));
+        b.handle(Action::Click(BAR))?;
+        assert_eq!(b.top(), 92);
+        assert!(Marks::load(dir.path()).hidden.get());
+        b.handle(Action::Click(BAR))?;
+        b.handle(Action::Click(STAR))?;
+        assert_eq!(*b.stars.borrow(), vec![url]);
+        b.open(true, "")?;
+        assert_eq!(b.top(), 92);
+        assert!(!rows(&b).iter().any(|r| r.0 == BOOKMARKS));
+        DestroyWindow(hwnd)?;
+    }
+    Ok(())
 }

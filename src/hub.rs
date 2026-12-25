@@ -47,7 +47,11 @@ pub fn make(b: &Browser, mode: i32) -> Fallible<Data> {
             }
             if let Ok(url) = url::Url::parse(u) {
                 rows.push((
-                    url.host_str().unwrap_or("").to_string(),
+                    if mode == BOOKMARKS {
+                        b.marks.name(u)
+                    } else {
+                        url.host_str().unwrap_or("").to_string()
+                    },
                     u.chars().take(512).collect(),
                 ));
                 keys.push(u.clone());
@@ -120,8 +124,12 @@ pub unsafe fn dispatch(b: &Browser, mode: i32, cmd: String, key: String) -> Fall
             };
             let mut next = list.borrow().clone();
             next.retain(|s| *s != key);
-            fs::write(b.folder.join(file), next.join("\n"))?;
-            list.replace(next);
+            if mode == BOOKMARKS {
+                b.store_marks(next)?;
+            } else {
+                fs::write(b.folder.join(file), next.join("\n"))?;
+                list.replace(next);
+            }
             if mode == HISTORY {
                 b.closed.borrow_mut().retain(|s| *s != key);
             }
